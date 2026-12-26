@@ -127,7 +127,7 @@ app.post("/forget_password", async (req, res) => {
 app.post("/reset_password", async (req, res) => {
   try {
     const { token, newPassword } = resetPasswordSchema.parse(req.body);
-    const user = await  (token);
+    const user = await getResetTokenUser(token);
     if (!user) {
       return res
         .status(400)

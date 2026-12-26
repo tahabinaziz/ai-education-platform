@@ -34,6 +34,14 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
+app.get("/api/test", async (req, res) => {
+  try {
+   return res.json({ message: "Test endpoint is working!" });
+  } catch (err) {
+    console.error("Test endpoint failed:", err);
+    res.status(500).json({ status: "error", message: "Test endpoint failed" });
+  }
+});
 app.post("/registration", async (req, res) => {
   try {
     const { name, email, password, platform_role } = registerSchema.parse(req.body);

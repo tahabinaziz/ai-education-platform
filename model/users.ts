@@ -1,5 +1,5 @@
-import { generatePasswordHash, hashPassword } from "../utility/crypt.ts";
-import sql from "../db.ts";
+import { generatePasswordHash, hashPassword } from "../utility/crypt.js";
+import sql from "../db.js";
 
 export async function registerUser(name: string, email: string, password: string, platform_role: string) {
   const passwordHash = await hashPassword(password);

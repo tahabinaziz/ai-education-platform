@@ -1,9 +1,9 @@
 import type { RequestHandler } from "express";
-import { getUser } from "../model/users.ts";
+import { getUser } from "../model/users.js";
 import jwt from "jsonwebtoken";
 import { flattenError, ZodError } from "zod";
-import { loginSchema } from "../schemas/auth.ts";
-import { verifyPassword } from "../utility/crypt.ts";
+import { loginSchema } from "../schemas/auth.js";
+import { verifyPassword } from "../utility/crypt.js";
 
 // Tell TypeScript about the properties this middleware adds to the request.
 declare global {

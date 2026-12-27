@@ -1,26 +1,36 @@
 import postgres from "postgres";
 
-for (const name of [
-  "DATABASE_HOST",
-  "DATABASE_NAME",
-  "DATABASE_USER",
-  "DATABASE_PASSWORD",
-]) {
-  if (!process.env[name]) {
-    throw new Error(`${name} is not set. Add it to backend/.env`);
-  }
+// Vercel sets NODE_ENV to "production". On your PC it is unset: development.
+const isProduction = process.env.NODE_ENV === "production";
+
+// Development: the local database, from the DATABASE_* values in .env.
+function connectDevelopment() {
+  return postgres({
+    host: process.env.DATABASE_HOST || "localhost",
+    port: Number(process.env.DATABASE_PORT) || 5432,
+    database: process.env.DATABASE_NAME,
+    username: process.env.DATABASE_USER,
+    password: process.env.DATABASE_PASSWORD,
+    ssl: process.env.DATABASE_SSL === "false" ? false : "require",
+    // Adds the query and its values to errors, so never use it in production.
+    debug: true,
+  });
 }
 
-const sql = postgres({
-  host: process.env.DATABASE_HOST,
-  port: Number(process.env.DATABASE_PORT) || 5432,
-  database: process.env.DATABASE_NAME,
-  username: process.env.DATABASE_USER,
-  password: process.env.DATABASE_PASSWORD,
-  // Adds the query and its values to errors, so keep it out of production logs.
-  debug: process.env.NODE_ENV !== "production",
-  // SSL is required unless turned off, e.g. for a local database without it.
-  ssl: process.env.DATABASE_SSL === "false" ? false : "require",
-});
+// Production: the hosted database, from DATABASE_URL in Vercel's settings.
+function connectProduction() {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    // Not thrown, so routes that don't use the database keep working.
+    console.error("DATABASE_URL is not set: database queries will fail");
+  }
+  return postgres(url ?? "", {
+    ssl: "require",
+    // Hosted connection poolers may not support prepared statements.
+    prepare: false,
+  });
+}
+
+const sql = isProduction ? connectProduction() : connectDevelopment();
 
 export default sql;

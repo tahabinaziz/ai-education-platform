@@ -6,7 +6,6 @@
     "types": ["node"],
     "strict": true,
     "skipLibCheck": true,
-    "esModuleInterop": true,
     "verbatimModuleSyntax": true,
     "outDir": "./dist",
     "rootDir": ".",

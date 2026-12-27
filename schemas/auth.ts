@@ -30,8 +30,8 @@ export const registerSchema = z.object({
     })
     .optional(),
   // Never add "admin" here: anyone can register with any role in this list.
-  platform_role: z.enum(["student", "teacher"], {
-    error: "Role must be student or teacher",
+  platform_role: z.enum(["student", "teacher","parent"], {
+    error: "Role must be student, teacher, or parent",
   }),
 });
 

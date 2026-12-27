@@ -79,6 +79,7 @@ app.post("/login", authentication, (req, res) => {
         id: req.user?.id,
         email: req.user?.email,
         name: req.user?.full_name,
+        role: req.user?.platform_role,
       },
       access_token: req.access_token,
     });

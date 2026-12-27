@@ -9,7 +9,7 @@ import { verifyPassword } from "../utility/crypt.js";
 declare global {
   namespace Express {
     interface Request {
-      user?: { id: number; email: string; full_name: string | null };
+      user?: { id: number; email: string; full_name: string; platform_role: string | null };
       access_token?: string;
     }
   }
@@ -43,6 +43,7 @@ const authenticationMiddleware: RequestHandler = async (req, res, next) => {
       id: user[0].id,
       email: user[0].email,
       full_name: user[0].full_name,
+      platform_role: user[0].platform_role,
     };
 
     const token = jwt.sign(
@@ -50,6 +51,7 @@ const authenticationMiddleware: RequestHandler = async (req, res, next) => {
         id: req.user.id,
         name: req.user.full_name,
         email: req.user.email,
+        platform_role: req.user.platform_role,
       },
       secretKey,
       { expiresIn: 60 * 60 * 8 }

@@ -1,16 +1,27 @@
 {
   "compilerOptions": {
-    "target": "esnext",
-    "module": "nodenext",
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "types": ["node"],
     "strict": true,
-     "moduleResolution": "NodeNext",
     "skipLibCheck": true,
-    "noEmit": true,
-    // Node runs the .ts files directly, so only allow syntax it can strip.
-    "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true
+    "esModuleInterop": true,
+    "verbatimModuleSyntax": true,
+    "outDir": "./dist",
+    "rootDir": ".",
+    "noEmit": false
   },
-  "include": ["src", "utility", "app.ts", "db.ts", "server.ts", "schemas", "routes", "model", "middleware"]
+  "include": [
+    "src",
+    "utility",
+    "app.ts",
+    "db.ts",
+    "server.ts",
+    "schemas",
+    "routes",
+    "model",
+    "middleware"
+  ],
+  "exclude": ["node_modules", "dist"]
 }

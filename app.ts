@@ -2,15 +2,15 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import { flattenError, ZodError } from "zod";
-import sql from "./db.ts";
-import { getUser, registerUser, resetPassword } from "./model/users.ts";
+import sql from "./db.js";
+import { getUser, registerUser, resetPassword } from "./model/users.js";
 import {
   forgetPasswordSchema,
   registerSchema,
   resetPasswordSchema,
-} from "./schemas/auth.ts";
-import authentication from "./middleware/authentication.ts";
-import { createResetToken, getResetTokenUser } from "./utility/resetToken.ts";
+} from "./schemas/auth.js";
+import authentication from "./middleware/authentication.js";
+import { createResetToken, getResetTokenUser } from "./utility/resetToken.js";
 
 const app = express();
 

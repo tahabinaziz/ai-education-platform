@@ -6,7 +6,7 @@ export async function registerUser(name: string, email: string, password: string
 
   const newUser = await sql`
     INSERT INTO users (full_name, email, platform_role, password, status)
-    VALUES (${name}, ${email}, ${platform_role}, ${passwordHash}, true)
+    VALUES (${name}, ${email}, ${platform_role}, ${passwordHash}, 'active')
     RETURNING id
   `;
 

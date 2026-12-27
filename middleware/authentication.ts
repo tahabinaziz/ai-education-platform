@@ -38,6 +38,11 @@ const authenticationMiddleware: RequestHandler = async (req, res, next) => {
       return res.status(400).json({ error: "Wrong password" });
     }
 
+    // Checked after the password, so strangers can't look up an account's status.
+    if (user[0].status !== "active") {
+      return res.status(403).json({ error: "This account is not active" });
+    }
+
     // Copy only what's needed, so the password hash stays out of req.user.
     req.user = {
       id: user[0].id,

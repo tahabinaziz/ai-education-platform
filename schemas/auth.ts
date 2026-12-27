@@ -15,7 +15,7 @@ const newPassword = z
     error: "Password is too long (maximum 72 bytes)",
   });
 
-// Unknown fields (such as is_superadmin) are dropped, so clients can't set them.
+// Unknown fields (such as status) are dropped, so clients can't set them.
 export const registerSchema = z.object({
   email,
   password: newPassword,

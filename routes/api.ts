@@ -1,6 +1,7 @@
 import express from "express";
 import authorization from "../middleware/authorization.js";
 import academicYearRoutes from "./academicYears.js";
+import classRoutes from "./classes.js";
 import curriculaRoutes from "./curricula.js";
 import schoolRoutes from "./schools.js";
 import subjectRoutes from "./subjects.js";
@@ -14,6 +15,7 @@ router.use(authorization);
 
 router.use("/", userRoutes);
 router.use("/academic-years", academicYearRoutes);
+router.use("/classes", classRoutes);
 router.use("/curricula", curriculaRoutes);
 router.use("/schools", schoolRoutes);
 router.use("/subjects", subjectRoutes);

@@ -1,0 +1,152 @@
+import express, { type Response } from "express";
+import {
+  createSyllabus,
+  createUnit,
+  deleteSyllabus,
+  getSyllabusById,
+  getSyllabuses,
+  getSyllabusLinks,
+  getUnit,
+  getUnits,
+  updateSyllabus,
+} from "../models/syllabuses.js";
+import { createSyllabusSchema, createUnitSchema, updateSyllabusSchema } from "../schemas/syllabuses.js";
+import type { CustomRequest } from "../types/interface.js";
+import { sendError } from "../utility/sendError.js";
+
+const router = express.Router();
+
+// routes/api.ts checks the login before every route in this file,
+// so req.user and req.platform_role are always set here.
+
+// The kind of unit each kind must be inside. A chapter is at the top.
+const parentKinds = { chapter: undefined, topic: "chapter", subtopic: "topic" };
+
+// What is wrong with the version, grade and subject of a syllabus, if anything.
+async function findLinkError(input: { curriculum_version_id: number; grade_id: number; subject_id: number }) {
+  const links = await getSyllabusLinks(input.curriculum_version_id, input.grade_id, input.subject_id);
+  if (!links.version_curriculum_id) return { status: 404, error: "Curriculum version not found" };
+  if (!links.grade_curriculum_id) return { status: 404, error: "Grade not found" };
+  if (!links.subject_exists) return { status: 404, error: "Subject not found" };
+  if (links.version_curriculum_id !== links.grade_curriculum_id) {
+    return { status: 400, error: "The grade and the version belong to different curricula" };
+  }
+}
+
+// Any logged-in user. Only admins see drafts.
+router.get("/", async (req: CustomRequest, res: Response) => {
+  try {
+    const syllabuses = await getSyllabuses(req.platform_role === "admin");
+    return res.json({ syllabuses });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Any logged-in user. One syllabus, with its units. Only admins see drafts.
+router.get("/:id", async (req: CustomRequest, res: Response) => {
+  try {
+    const syllabus = await getSyllabusById(String(req.params.id));
+    if (!syllabus || (syllabus.status === "draft" && req.platform_role !== "admin")) {
+      return res.status(404).json({ error: "Syllabus not found" });
+    }
+    const units = await getUnits(syllabus.id);
+    return res.json({ syllabus: { ...syllabus, units } });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. Adds a syllabus: one subject, for one grade, in one curriculum version.
+router.post("/", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = createSyllabusSchema.parse(req.body);
+
+    const problem = await findLinkError(input);
+    if (problem) {
+      return res.status(problem.status).json({ error: problem.error });
+    }
+
+    const syllabus = await createSyllabus(input);
+    return res.status(201).json({ syllabus });
+  } catch (error) {
+    return sendError(res, error, { duplicate: "This syllabus already exists" });
+  }
+});
+
+// Admins only.
+router.put("/:id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = updateSyllabusSchema.parse(req.body);
+
+    const problem = await findLinkError(input);
+    if (problem) {
+      return res.status(problem.status).json({ error: problem.error });
+    }
+
+    const syllabus = await updateSyllabus(String(req.params.id), input);
+    if (!syllabus) {
+      return res.status(404).json({ error: "Syllabus not found" });
+    }
+    return res.json({ syllabus });
+  } catch (error) {
+    return sendError(res, error, { duplicate: "This syllabus already exists" });
+  }
+});
+
+// Admins only. Also deletes its units.
+router.delete("/:id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const syllabus = await deleteSyllabus(String(req.params.id));
+    if (!syllabus) {
+      return res.status(404).json({ error: "Syllabus not found" });
+    }
+    return res.json({ message: "Syllabus deleted" });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. Adds a chapter, topic or subtopic to the syllabus in the URL.
+router.post("/:id/units", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = createUnitSchema.parse(req.body);
+
+    const syllabus = await getSyllabusById(String(req.params.id));
+    if (!syllabus) {
+      return res.status(404).json({ error: "Syllabus not found" });
+    }
+
+    const parentKind = parentKinds[input.kind];
+    const parent = input.parent_unit_id && (await getUnit(syllabus.id, input.parent_unit_id));
+    if (!parentKind && input.parent_unit_id) {
+      return res.status(400).json({ error: "A chapter can't have a parent unit" });
+    }
+    if (parentKind && (!parent || parent.kind !== parentKind)) {
+      return res.status(400).json({ error: `A ${input.kind} must be inside a ${parentKind} of this syllabus` });
+    }
+
+    const unit = await createUnit(syllabus.id, input);
+    return res.status(201).json({ unit });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+export default router;

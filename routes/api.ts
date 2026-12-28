@@ -1,30 +1,18 @@
-import express, { type Response } from "express";
-import { getAllUsers } from "../models/users.js";
-import type { CustomRequest } from "../types/interface.js";
+import express from "express";
+import authorization from "../middleware/authorization.js";
+import curriculaRoutes from "./curricula.js";
+import subjectRoutes from "./subjects.js";
+import syllabusRoutes from "./syllabuses.js";
+import userRoutes from "./users.js";
 
 const router = express.Router();
 
-// app.ts checks the login before every route in this file,
-// so req.user and req.platform_role are always set here.
+// Every route below needs a login.
+router.use(authorization);
 
-// The logged-in user, with any role.
-router.get("/me", (req: CustomRequest, res: Response) => {
-  return res.json({ user: req.user });
-});
-
-// Admins only.
-router.get("/users", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
-  try {
-    const users = await getAllUsers();
-    return res.json({ users });
-  } catch (error) {
-    console.error("Error fetching users:", error);
-    return res.status(500).json({ error: "Internal server error" });
-  }
-});
+router.use("/", userRoutes);
+router.use("/curricula", curriculaRoutes);
+router.use("/subjects", subjectRoutes);
+router.use("/syllabuses", syllabusRoutes);
 
 export default router;

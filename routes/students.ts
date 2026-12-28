@@ -1,0 +1,172 @@
+import express, { type Response } from "express";
+import { gradeExists } from "../models/classes.js";
+import { getStudentPlaces } from "../models/enrollments.js";
+import {
+  claimStudent,
+  createStudent,
+  deleteStudent,
+  getParents,
+  getStudentById,
+  getStudents,
+  removeParent,
+  saveClaimCode,
+  updateStudent,
+} from "../models/students.js";
+import { claimSchema, studentSchema } from "../schemas/students.js";
+import type { CustomRequest } from "../types/interface.js";
+import { createClaimCode, hashClaimCode } from "../utility/claimCode.js";
+import { sendError } from "../utility/sendError.js";
+
+const router = express.Router();
+
+// routes/api.ts checks the login before every route in this file,
+// so req.user and req.platform_role are always set here.
+
+// Admins see all students, teachers those in their classes, parents their own children.
+router.get("/", async (req: CustomRequest, res: Response) => {
+  try {
+    const students = await getStudents(req.user!);
+    return res.json({ students });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// The same rules as above. Only admins also see the parents.
+router.get("/:id", async (req: CustomRequest, res: Response) => {
+  try {
+    const student = await getStudentById(String(req.params.id), req.user!);
+    if (!student) {
+      return res.status(404).json({ error: "Student not found" });
+    }
+    const { schools, classes } = await getStudentPlaces(student.id);
+    const parents = req.platform_role === "admin" ? await getParents(student.id) : undefined;
+    return res.json({ student: { ...student, schools, classes, parents } });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only.
+router.post("/", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = studentSchema.parse(req.body);
+    if (!(await gradeExists(input.grade_id))) {
+      return res.status(404).json({ error: "Grade not found" });
+    }
+
+    const student = await createStudent(input);
+    return res.status(201).json({ student });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only.
+router.put("/:id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = studentSchema.parse(req.body);
+    if (!(await gradeExists(input.grade_id))) {
+      return res.status(404).json({ error: "Grade not found" });
+    }
+
+    const student = await updateStudent(String(req.params.id), input);
+    if (!student) {
+      return res.status(404).json({ error: "Student not found" });
+    }
+    return res.json({ student });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. Also deletes the student's history and links to parents.
+router.delete("/:id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const student = await getStudentById(String(req.params.id), req.user!);
+    if (!student) {
+      return res.status(404).json({ error: "Student not found" });
+    }
+
+    const deleted = await deleteStudent(student.id);
+    if (!deleted) {
+      return res.status(400).json({
+        error: "This student is in a school or class. Remove them from it first",
+      });
+    }
+    return res.json({ message: "Student deleted" });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. Creates a code that lets one parent link to this student.
+// The code is shown only now: the database keeps just its hash.
+router.post("/:id/claim-codes", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const student = await getStudentById(String(req.params.id), req.user!);
+    if (!student) {
+      return res.status(404).json({ error: "Student not found" });
+    }
+
+    const code = createClaimCode();
+    const { expires_at } = await saveClaimCode(student.id, hashClaimCode(code));
+    return res.status(201).json({ code, expires_at });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Parents only. Links the logged-in parent to their child.
+router.post("/claim", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "parent") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const { code, relationship } = claimSchema.parse(req.body);
+
+    const student = await claimStudent(req.user!.id, hashClaimCode(code), relationship);
+    if (!student) {
+      return res.status(400).json({ error: "This code is wrong, already used or expired" });
+    }
+    return res.status(201).json({ student });
+  } catch (error) {
+    return sendError(res, error, { duplicate: "You are already linked to this child" });
+  }
+});
+
+// Admins only. Ends a parent's access to this student.
+router.delete("/:id/parents/:user_id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const removed = await removeParent(String(req.params.id), String(req.params.user_id));
+    if (!removed) {
+      return res.status(404).json({ error: "This parent isn't linked to the student" });
+    }
+    return res.json({ message: "Parent removed from the student" });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+export default router;

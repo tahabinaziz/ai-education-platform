@@ -10,7 +10,16 @@ import {
   removeClassTeacher,
   updateClass,
 } from "../models/classes.js";
+import {
+  enrollInClass,
+  getClassStudents,
+  isClassTeacher,
+  isInSchool,
+  leaveClass,
+} from "../models/enrollments.js";
+import { getStudentById } from "../models/students.js";
 import { addClassTeacherSchema, createClassSchema, updateClassSchema } from "../schemas/classes.js";
+import { enrollInClassSchema } from "../schemas/students.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
 
@@ -151,6 +160,71 @@ router.delete("/:id/teachers/:user_id", async (req: CustomRequest, res: Response
       return res.status(404).json({ error: "Teacher not found in this class" });
     }
     return res.json({ message: "Teacher removed from the class" });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins and the class's own teachers. The class's current students.
+router.get("/:id/students", async (req: CustomRequest, res: Response) => {
+  try {
+    const found = await getClassById(String(req.params.id));
+    if (!found) {
+      return res.status(404).json({ error: "Class not found" });
+    }
+    if (req.platform_role !== "admin" && !(await isClassTeacher(found.id, req.user!.id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    const students = await getClassStudents(found.id);
+    return res.json({ students });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. Enrolls a student, who must already be in the class's school.
+router.post("/:id/students", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const { student_id } = enrollInClassSchema.parse(req.body);
+
+    const found = await getClassById(String(req.params.id));
+    if (!found) {
+      return res.status(404).json({ error: "Class not found" });
+    }
+    const student = await getStudentById(String(student_id), req.user!);
+    if (!student) {
+      return res.status(404).json({ error: "Student not found" });
+    }
+    if (!(await isInSchool(found.school_id, student.id))) {
+      return res.status(400).json({ error: "Enroll the student in this class's school first" });
+    }
+
+    const enrollment = await enrollInClass(found.id, student.id);
+    if (!enrollment) {
+      return res.status(400).json({ error: "This student is already in the class" });
+    }
+    return res.status(201).json({ enrollment });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. Ends the student's time in the class, and keeps the history.
+router.delete("/:id/students/:student_id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const ended = await leaveClass(String(req.params.id), String(req.params.student_id));
+    if (!ended) {
+      return res.status(404).json({ error: "Student not found in this class" });
+    }
+    return res.json({ message: "Student removed from the class" });
   } catch (error) {
     return sendError(res, error);
   }

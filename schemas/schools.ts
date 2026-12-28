@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { text } from "./common.js";
+import { id, text } from "./common.js";
 
 function isTimezone(value: string) {
   try {
@@ -25,6 +25,13 @@ export const createSchoolSchema = z.object({
     error: "Timezone must be a name such as Europe/Berlin",
   }),
   status: status.default("pending"),
+});
+
+export const addMemberSchema = z.object({
+  user_id: id("User"),
+  role: z.enum(["teacher", "school_admin"], {
+    error: "Role must be teacher or school_admin",
+  }),
 });
 
 // Required here, so an update can't turn an active school back to pending by accident.

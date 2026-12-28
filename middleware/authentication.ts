@@ -1,19 +1,10 @@
-import type { RequestHandler } from "express";
+import type { NextFunction, Response } from "express";
 import { getUser } from "../model/users.js";
 import jwt from "jsonwebtoken";
 import { flattenError, ZodError } from "zod";
 import { loginSchema } from "../schemas/auth.js";
 import { verifyPassword } from "../utility/crypt.js";
-
-// Tell TypeScript about the properties this middleware adds to the request.
-declare global {
-  namespace Express {
-    interface Request {
-      user?: { id: number; email: string; full_name: string; platform_role: string | null };
-      access_token?: string;
-    }
-  }
-}
+import type { CustomRequest } from "../types/interface.js";
 
 const { JWT_SECRET } = process.env;
 if (!JWT_SECRET) {
@@ -21,7 +12,7 @@ if (!JWT_SECRET) {
 }
 const secretKey: string = JWT_SECRET;
 
-const authenticationMiddleware: RequestHandler = async (req, res, next) => {
+const authenticationMiddleware = async (req: CustomRequest, res: Response, next: NextFunction) => {
   try {
     const { email, password } = loginSchema.parse(req.body);
     const user = await getUser(email);

@@ -1,6 +1,6 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
-import express, { type ErrorRequestHandler } from "express";
+import express, { type ErrorRequestHandler, type Response } from "express";
 import { flattenError, ZodError } from "zod";
 import sql from "./db.js";
 import { getUser, registerUser, resetPassword } from "./model/users.js";
@@ -10,7 +10,10 @@ import {
   resetPasswordSchema,
 } from "./schemas/auth.js";
 import authentication from "./middleware/authentication.js";
+import apiRoutes from "./routes/api.js";
+import authorization from "./middleware/authorization.js";
 import { createResetToken, getResetTokenUser } from "./utility/resetToken.js";
+import type { CustomRequest } from "./types/interface.js";
 
 const app = express();
 
@@ -65,7 +68,7 @@ app.post("/registration", async (req, res) => {
   }
 });
 
-app.post("/login", authentication, (req, res) => {
+app.post("/login", authentication, (req: CustomRequest, res: Response) => {
   return res
     .cookie("access_token", req.access_token, {
       httpOnly: true,
@@ -156,6 +159,9 @@ app.post("/reset_password", async (req, res) => {
     return res.status(500).json({ error: "Could not reset the password" });
   }
 });
+
+// Keep these two below all other routes: Express runs them in order.
+app.use("/api", authorization, apiRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: "Not found" });

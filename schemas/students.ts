@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { id, text } from "./common.js";
 
-// Used to create and to update a student.
 export const studentSchema = z.object({
   full_name: text("Name", 80),
   birth_year: z
@@ -12,6 +11,11 @@ export const studentSchema = z.object({
   grade_id: id("Grade"),
   // Only for a student whose school isn't on the platform.
   school_name: text("School name", 150).optional(),
+});
+
+export const createStudentSchema = studentSchema.extend({
+  school_id: id("School").optional(),
+  student_number: text("Student number", 50).optional(),
 });
 
 export const enrollInSchoolSchema = z.object({

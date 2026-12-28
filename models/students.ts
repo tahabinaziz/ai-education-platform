@@ -1,20 +1,22 @@
 import type { z } from "zod";
 import sql from "../db.js";
-import type { studentSchema } from "../schemas/students.js";
+import type { createStudentSchema, studentSchema } from "../schemas/students.js";
 import type { AuthUser } from "../types/interface.js";
+import { inManagedSchool } from "./access.js";
 
 type StudentInput = z.infer<typeof studentSchema>;
 
-// PRIVACY: which students (s) a user may see. Admins see all of them, teachers
-// those now in their classes, and parents their own children. Others see none.
+// PRIVACY: which students (s) a user may see. Platform admins see all of them,
+// school admins those now in their school, teachers those now in their classes,
+// and parents their own children. Others see none.
 function visibleTo(user: AuthUser) {
   if (user.platform_role === "admin") return sql`true`;
   if (user.platform_role === "teacher") {
-    return sql`EXISTS (
+    return sql`(${inManagedSchool(user)} OR EXISTS (
       SELECT 1 FROM class_enrollments e
       JOIN class_teachers t ON t.class_id = e.class_id
       WHERE e.student_id = s.id AND e.ended_on IS NULL AND t.user_id = ${user.id}
-    )`;
+    ))`;
   }
   if (user.platform_role === "parent") {
     return sql`EXISTS (
@@ -44,13 +46,22 @@ export async function getStudentById(id: string, user: AuthUser) {
   return student;
 }
 
-export async function createStudent(input: StudentInput) {
-  const [student] = await sql`
-    INSERT INTO students (full_name, birth_year, grade_id, school_name)
-    VALUES (${input.full_name}, ${input.birth_year ?? null}, ${input.grade_id}, ${input.school_name ?? null})
-    RETURNING id, full_name, birth_year, grade_id, school_name
-  `;
-  return student;
+// With a school_id, the student is also enrolled in that school.
+export async function createStudent(input: z.infer<typeof createStudentSchema>) {
+  return await sql.begin(async (tx) => {
+    const [student] = await tx`
+      INSERT INTO students (full_name, birth_year, grade_id, school_name)
+      VALUES (${input.full_name}, ${input.birth_year ?? null}, ${input.grade_id}, ${input.school_name ?? null})
+      RETURNING id, full_name, birth_year, grade_id, school_name
+    `;
+    if (input.school_id) {
+      await tx`
+        INSERT INTO school_enrollments (school_id, student_id, student_number)
+        VALUES (${input.school_id}, ${student.id}, ${input.student_number ?? null})
+      `;
+    }
+    return student;
+  });
 }
 
 // Returns undefined if the student doesn't exist.

@@ -29,9 +29,10 @@ export const registerSchema = z.object({
       error: "Name contains invalid characters",
     })
     .optional(),
+  // Students don't sign up: school admins add them.
   // Never add "admin" here: anyone can register with any role in this list.
-  platform_role: z.enum(["student", "teacher","parent"], {
-    error: "Role must be student, teacher, or parent",
+  platform_role: z.enum(["teacher", "parent"], {
+    error: "Role must be teacher or parent",
   }),
 });
 

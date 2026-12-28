@@ -1,15 +1,18 @@
 import type { z } from "zod";
 import sql from "../db.js";
+import type { AuthUser } from "../types/interface.js";
+import { schoolVisibleTo } from "./access.js";
 import type { createAcademicYearSchema, updateAcademicYearSchema } from "../schemas/academicYears.js";
 
 // The dates are returned as text, such as 2027-08-01.
 const columns = sql`id, school_id, name, starts_on::text, ends_on::text`;
 
-// All years, or only those of one school.
-export async function getAcademicYears(schoolId?: string) {
+// The years of all schools the user may see, or only those of one school.
+export async function getAcademicYears(user: AuthUser, schoolId?: string) {
   return await sql`
     SELECT ${columns} FROM academic_years
-    ${schoolId ? sql`WHERE school_id::text = ${schoolId}` : sql``}
+    WHERE EXISTS (SELECT 1 FROM schools s WHERE s.id = academic_years.school_id AND ${schoolVisibleTo(user)})
+      ${schoolId ? sql`AND school_id::text = ${schoolId}` : sql``}
     ORDER BY school_id, academic_years.starts_on DESC
   `;
 }

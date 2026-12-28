@@ -1,6 +1,7 @@
 import express, { type Response } from "express";
+import { managesSchool } from "../models/access.js";
 import { enrollInSchool, getSchoolStudents, leaveSchool } from "../models/enrollments.js";
-import { addMember, canBeMember, getMembers, removeMember } from "../models/members.js";
+import { addMember, canBeMember, getMemberRole, getMembers, removeMember } from "../models/members.js";
 import {
   createSchool,
   deleteSchool,
@@ -99,13 +100,12 @@ router.delete("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. The school's current students.
+// Platform admins and the school's own admins. The school's current students.
 router.get("/:id/students", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesSchool(req.user!, req.params.id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const school = await getSchoolById(String(req.params.id));
     if (!school) {
       return res.status(404).json({ error: "School not found" });
@@ -117,13 +117,12 @@ router.get("/:id/students", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Enrolls a student in the school.
+// Platform admins and the school's own admins. Enrolls a student in the school.
 router.post("/:id/students", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesSchool(req.user!, req.params.id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const { student_id, student_number } = enrollInSchoolSchema.parse(req.body);
 
     const school = await getSchoolById(String(req.params.id));
@@ -145,13 +144,12 @@ router.post("/:id/students", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Ends the student's time in the school and its classes, and keeps the history.
+// Platform admins and the school's own admins. Ends the student's time in the school and its classes, and keeps the history.
 router.delete("/:id/students/:student_id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesSchool(req.user!, req.params.id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const ended = await leaveSchool(String(req.params.id), String(req.params.student_id));
     if (!ended) {
       return res.status(404).json({ error: "Student not found in this school" });
@@ -162,13 +160,12 @@ router.delete("/:id/students/:student_id", async (req: CustomRequest, res: Respo
   }
 });
 
-// Admins only. The school's current teachers and school admins.
+// Platform admins and the school's own admins. The school's current teachers and school admins.
 router.get("/:id/members", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesSchool(req.user!, req.params.id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const school = await getSchoolById(String(req.params.id));
     if (!school) {
       return res.status(404).json({ error: "School not found" });
@@ -180,7 +177,7 @@ router.get("/:id/members", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Adds a teacher or school admin to the school.
+// Platform admins only. Adds a teacher or school admin directly. School admins send an invitation instead.
 router.post("/:id/members", async (req: CustomRequest, res: Response) => {
   if (req.platform_role !== "admin") {
     return res.status(403).json({ error: "No permission" });
@@ -207,13 +204,18 @@ router.post("/:id/members", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Removes the user from the school and its classes. Their account stays.
+// Platform admins and the school's own admins. Removes the user from the school and its classes. Their account stays.
 router.delete("/:id/members/:user_id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesSchool(req.user!, req.params.id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    // School admins remove teachers. Only platform admins remove a school admin.
+    const role = await getMemberRole(String(req.params.id), String(req.params.user_id));
+    if (role === "school_admin" && req.platform_role !== "admin") {
+      return res.status(403).json({ error: "Only a platform admin can remove a school admin" });
+    }
+
     const removed = await removeMember(String(req.params.id), String(req.params.user_id));
     if (!removed) {
       return res.status(404).json({ error: "User not found in this school" });

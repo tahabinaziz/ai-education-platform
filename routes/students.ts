@@ -1,6 +1,8 @@
 import express, { type Response } from "express";
+import { managesSchool, managesStudent } from "../models/access.js";
 import { gradeExists } from "../models/classes.js";
 import { getStudentPlaces } from "../models/enrollments.js";
+import { getSchoolById } from "../models/schools.js";
 import {
   claimStudent,
   createStudent,
@@ -12,7 +14,7 @@ import {
   saveClaimCode,
   updateStudent,
 } from "../models/students.js";
-import { claimSchema, studentSchema } from "../schemas/students.js";
+import { claimSchema, createStudentSchema, studentSchema } from "../schemas/students.js";
 import type { CustomRequest } from "../types/interface.js";
 import { createClaimCode, hashClaimCode } from "../utility/claimCode.js";
 import { sendError } from "../utility/sendError.js";
@@ -22,7 +24,8 @@ const router = express.Router();
 // routes/api.ts checks the login before every route in this file,
 // so req.user and req.platform_role are always set here.
 
-// Admins see all students, teachers those in their classes, parents their own children.
+// Platform admins see all students, school admins those in their school, teachers
+// those in their classes, and parents their own children.
 router.get("/", async (req: CustomRequest, res: Response) => {
   try {
     const students = await getStudents(req.user!);
@@ -32,29 +35,33 @@ router.get("/", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// The same rules as above. Only admins also see the parents.
+// The same rules as above. Only platform and school admins also see the parents.
 router.get("/:id", async (req: CustomRequest, res: Response) => {
   try {
     const student = await getStudentById(String(req.params.id), req.user!);
     if (!student) {
       return res.status(404).json({ error: "Student not found" });
     }
-    const { schools, classes } = await getStudentPlaces(student.id);
-    const parents = req.platform_role === "admin" ? await getParents(student.id) : undefined;
+    const { schools, classes } = await getStudentPlaces(student.id, req.user!);
+    const manages = await managesStudent(req.user!, String(student.id));
+    const parents = manages ? await getParents(student.id) : undefined;
     return res.json({ student: { ...student, schools, classes, parents } });
   } catch (error) {
     return sendError(res, error);
   }
 });
 
-// Admins only.
+// Platform admins, and school admins for their own school. With school_id, the
+// student is also enrolled in that school. School admins must send it.
 router.post("/", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
-    const input = studentSchema.parse(req.body);
+    if (!(await managesSchool(req.user!, req.body?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    const input = createStudentSchema.parse(req.body);
+    if (input.school_id && !(await getSchoolById(String(input.school_id)))) {
+      return res.status(404).json({ error: "School not found" });
+    }
     if (!(await gradeExists(input.grade_id))) {
       return res.status(404).json({ error: "Grade not found" });
     }
@@ -66,13 +73,12 @@ router.post("/", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only.
+// Platform admins and the admins of the student's school.
 router.put("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesStudent(req.user!, String(req.params.id)))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const input = studentSchema.parse(req.body);
     if (!(await gradeExists(input.grade_id))) {
       return res.status(404).json({ error: "Grade not found" });
@@ -88,7 +94,7 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Also deletes the student's history and links to parents.
+// Platform admins only. Also deletes the student's history and links to parents.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
   if (req.platform_role !== "admin") {
     return res.status(403).json({ error: "No permission" });
@@ -112,14 +118,13 @@ router.delete("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Creates a code that lets one parent link to this student.
+// Platform admins and the admins of the student's school. Creates a code that lets one parent link to this student.
 // The code is shown only now: the database keeps just its hash.
 router.post("/:id/claim-codes", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesStudent(req.user!, String(req.params.id)))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const student = await getStudentById(String(req.params.id), req.user!);
     if (!student) {
       return res.status(404).json({ error: "Student not found" });
@@ -152,13 +157,12 @@ router.post("/claim", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Ends a parent's access to this student.
+// Platform admins and the admins of the student's school. Ends a parent's access to this student.
 router.delete("/:id/parents/:user_id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesStudent(req.user!, String(req.params.id)))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const removed = await removeParent(String(req.params.id), String(req.params.user_id));
     if (!removed) {
       return res.status(404).json({ error: "This parent isn't linked to the student" });

@@ -11,6 +11,25 @@ export async function getMembers(schoolId: number) {
   `;
 }
 
+// The schools this user works at, and their role there.
+export async function getMySchools(userId: number) {
+  return await sql`
+    SELECT s.id, s.name, m.role
+    FROM school_memberships m JOIN schools s ON s.id = m.school_id
+    WHERE m.user_id = ${userId} AND m.ended_at IS NULL AND s.status = 'active'
+    ORDER BY s.name
+  `;
+}
+
+// Returns undefined if the user isn't in the school.
+export async function getMemberRole(schoolId: string, userId: string) {
+  const [member] = await sql`
+    SELECT role FROM school_memberships
+    WHERE school_id::text = ${schoolId} AND user_id::text = ${userId} AND ended_at IS NULL
+  `;
+  return member?.role as string | undefined;
+}
+
 // Only active teachers and platform admins can work at a school, and only
 // teachers can have the role teacher.
 export async function canBeMember(userId: number, role: string) {

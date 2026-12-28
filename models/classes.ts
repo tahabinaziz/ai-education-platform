@@ -1,7 +1,12 @@
 import sql from "../db.js";
+import type { AuthUser } from "../types/interface.js";
+import { schoolVisibleTo } from "./access.js";
 
 // The filters come from the URL, so they are compared as text: they may not be numbers.
-export async function getClasses(filters: { school_id?: string; academic_year_id?: string }) {
+export async function getClasses(
+  user: AuthUser,
+  filters: { school_id?: string; academic_year_id?: string },
+) {
   return await sql`
     SELECT c.id, c.school_id, c.academic_year_id, c.grade_id, c.name,
       s.name AS school_name, y.name AS academic_year_name, g.name AS grade_name
@@ -9,7 +14,7 @@ export async function getClasses(filters: { school_id?: string; academic_year_id
     JOIN schools s ON s.id = c.school_id
     JOIN academic_years y ON y.id = c.academic_year_id
     JOIN grades g ON g.id = c.grade_id
-    WHERE true
+    WHERE ${schoolVisibleTo(user)}
       ${filters.school_id ? sql`AND c.school_id::text = ${filters.school_id}` : sql``}
       ${filters.academic_year_id ? sql`AND c.academic_year_id::text = ${filters.academic_year_id}` : sql``}
     ORDER BY s.name, y.starts_on DESC, g.sort_order, c.name
@@ -76,12 +81,16 @@ export async function getClassTeachers(classId: number) {
   `;
 }
 
-// Returns undefined if there is no active teacher with this id.
+// Returns undefined if there is no active teacher with this id in the class's school.
 export async function addClassTeacher(classId: number, userId: number) {
   const [added] = await sql`
     INSERT INTO class_teachers (class_id, user_id)
-    SELECT ${classId}::int, id FROM users
-    WHERE id = ${userId} AND platform_role = 'teacher' AND status = 'active'
+    SELECT c.id, u.id
+    FROM classes c
+    JOIN school_memberships m ON m.school_id = c.school_id AND m.ended_at IS NULL
+    JOIN users u ON u.id = m.user_id
+    WHERE c.id = ${classId} AND u.id = ${userId}
+      AND u.platform_role = 'teacher' AND u.status = 'active'
     RETURNING class_id, user_id
   `;
   return added;

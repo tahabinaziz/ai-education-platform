@@ -1,4 +1,5 @@
 import sql from "../db.js";
+import type { AuthUser } from "../types/interface.js";
 
 // An enrollment without ended_on is current. Ended ones are kept as history.
 
@@ -108,19 +109,27 @@ export async function leaveClass(classId: string, studentId: string) {
 
 // ----- Students -----
 
-// The schools and classes a student is in now.
-export async function getStudentPlaces(studentId: number) {
+// The schools and classes a student is in now. School staff see only their own schools.
+export async function getStudentPlaces(studentId: number, user: AuthUser) {
+  const seesAll = user.platform_role === "admin" || user.platform_role === "parent";
+  const ownSchool = seesAll
+    ? sql`true`
+    : sql`EXISTS (
+        SELECT 1 FROM school_memberships m
+        WHERE m.school_id = place.school_id AND m.user_id = ${user.id} AND m.ended_at IS NULL
+      )`;
+
   const schools = await sql`
-    SELECT s.id, s.name, e.student_number, e.started_on::text
-    FROM school_enrollments e JOIN schools s ON s.id = e.school_id
-    WHERE e.student_id = ${studentId} AND e.ended_on IS NULL ORDER BY s.name
+    SELECT s.id, s.name, place.student_number, place.started_on::text
+    FROM school_enrollments place JOIN schools s ON s.id = place.school_id
+    WHERE place.student_id = ${studentId} AND place.ended_on IS NULL AND ${ownSchool} ORDER BY s.name
   `;
   const classes = await sql`
-    SELECT c.id, c.name, c.school_id, y.name AS academic_year_name, e.started_on::text
+    SELECT place.id, place.name, place.school_id, y.name AS academic_year_name, e.started_on::text
     FROM class_enrollments e
-    JOIN classes c ON c.id = e.class_id
-    JOIN academic_years y ON y.id = c.academic_year_id
-    WHERE e.student_id = ${studentId} AND e.ended_on IS NULL ORDER BY c.name
+    JOIN classes place ON place.id = e.class_id
+    JOIN academic_years y ON y.id = place.academic_year_id
+    WHERE e.student_id = ${studentId} AND e.ended_on IS NULL AND ${ownSchool} ORDER BY place.name
   `;
   return { schools, classes };
 }

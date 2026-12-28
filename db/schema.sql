@@ -38,10 +38,14 @@ CREATE TABLE invitations (
     id SERIAL PRIMARY KEY,
     school_id INTEGER NOT NULL,
     email VARCHAR(255) NOT NULL,
-    role VARCHAR(20) NOT NULL CHECK (role IN ('school_admin', 'teacher')),
+    role VARCHAR(20) NOT NULL CHECK (role IN ('school_admin', 'teacher', 'parent')),
     token_hash VARCHAR(255) NOT NULL UNIQUE,
     expires_at TIMESTAMPTZ NOT NULL,
     created_on TIMESTAMPTZ NOT NULL DEFAULT now(),
+    student_id INTEGER,                    -- the child; only for a parent
+    relationship VARCHAR(20) CHECK (relationship IN ('mother', 'father', 'guardian')),
+    accepted_at TIMESTAMPTZ,               -- empty until the invitation is accepted
+    CONSTRAINT invitations_parent_check CHECK ((role = 'parent') = (student_id IS NOT NULL AND relationship IS NOT NULL)),
     CONSTRAINT invitations_school_id_fkey FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE CASCADE
 );
 
@@ -143,6 +147,10 @@ CREATE TABLE students (
     created_on TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT students_grade_id_fkey FOREIGN KEY (grade_id) REFERENCES grades (id)  -- no cascade: a grade in use cannot be deleted
 );
+
+-- Added here because invitations is created before students.
+ALTER TABLE invitations
+    ADD CONSTRAINT invitations_student_id_fkey FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE;
 
 CREATE TABLE guardian_links (
     id SERIAL PRIMARY KEY,

@@ -1,4 +1,5 @@
 import express, { type Response } from "express";
+import { canSeeSchool, managesSchool } from "../models/access.js";
 import {
   createAcademicYear,
   deleteAcademicYear,
@@ -17,22 +18,25 @@ const router = express.Router();
 
 const duplicate = "This school already has an academic year with this name";
 
-// Any logged-in user. Add ?school_id=1 for the years of one school.
+// The years of the user's own schools. Add ?school_id=1 for the years of one school.
 router.get("/", async (req: CustomRequest, res: Response) => {
   try {
     const { school_id } = req.query;
-    const academic_years = await getAcademicYears(school_id === undefined ? undefined : String(school_id));
+    const academic_years = await getAcademicYears(
+      req.user!,
+      school_id === undefined ? undefined : String(school_id),
+    );
     return res.json({ academic_years });
   } catch (error) {
     return sendError(res, error);
   }
 });
 
-// Any logged-in user.
+// Members of the school and parents of its students.
 router.get("/:id", async (req: CustomRequest, res: Response) => {
   try {
     const academic_year = await getAcademicYearById(String(req.params.id));
-    if (!academic_year) {
+    if (!academic_year || !(await canSeeSchool(req.user!, academic_year.school_id))) {
       return res.status(404).json({ error: "Academic year not found" });
     }
     return res.json({ academic_year });
@@ -41,13 +45,12 @@ router.get("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only.
+// Platform admins and the school's own admins.
 router.post("/", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    if (!(await managesSchool(req.user!, req.body?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const input = createAcademicYearSchema.parse(req.body);
 
     const academic_year = await createAcademicYear(input);
@@ -60,13 +63,13 @@ router.post("/", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only.
+// Platform admins and the school's own admins.
 router.put("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    const year = await getAcademicYearById(String(req.params.id));
+    if (!(await managesSchool(req.user!, year?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const input = updateAcademicYearSchema.parse(req.body);
 
     const academic_year = await updateAcademicYear(String(req.params.id), input);
@@ -79,19 +82,18 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only.
+// Platform admins and the school's own admins.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
-    const academic_year = await getAcademicYearById(String(req.params.id));
-    if (!academic_year) {
+    const year = await getAcademicYearById(String(req.params.id));
+    if (!(await managesSchool(req.user!, year?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    if (!year) {
       return res.status(404).json({ error: "Academic year not found" });
     }
 
-    const deleted = await deleteAcademicYear(academic_year.id);
+    const deleted = await deleteAcademicYear(year.id);
     if (!deleted) {
       return res.status(400).json({ error: "This academic year has classes, so it can't be deleted" });
     }

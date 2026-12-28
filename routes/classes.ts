@@ -1,4 +1,6 @@
 import express, { type Response } from "express";
+import { getAcademicYearById } from "../models/academicYears.js";
+import { canSeeSchool, managesSchool } from "../models/access.js";
 import {
   addClassTeacher,
   createClass,
@@ -30,11 +32,11 @@ const router = express.Router();
 
 const duplicate = "This academic year already has a class with this grade and name";
 
-// Any logged-in user. Filter with ?school_id=1 or ?academic_year_id=1.
+// The classes of the user's own schools. Filter with ?school_id=1 or ?academic_year_id=1.
 router.get("/", async (req: CustomRequest, res: Response) => {
   try {
     const { school_id, academic_year_id } = req.query;
-    const classes = await getClasses({
+    const classes = await getClasses(req.user!, {
       school_id: school_id === undefined ? undefined : String(school_id),
       academic_year_id: academic_year_id === undefined ? undefined : String(academic_year_id),
     });
@@ -44,11 +46,11 @@ router.get("/", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Any logged-in user. One class, with its teachers.
+// Members of the school and parents of its students. One class, with its teachers.
 router.get("/:id", async (req: CustomRequest, res: Response) => {
   try {
     const found = await getClassById(String(req.params.id));
-    if (!found) {
+    if (!found || !(await canSeeSchool(req.user!, found.school_id))) {
       return res.status(404).json({ error: "Class not found" });
     }
     const teachers = await getClassTeachers(found.id);
@@ -58,13 +60,14 @@ router.get("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only.
+// Platform admins and the school's own admins.
 router.post("/", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    // The school comes from the academic year in the request.
+    const year = await getAcademicYearById(String(req.body?.academic_year_id));
+    if (!(await managesSchool(req.user!, year?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const { academic_year_id, grade_id, name } = createClassSchema.parse(req.body);
 
     if (!(await gradeExists(grade_id))) {
@@ -80,13 +83,13 @@ router.post("/", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only.
+// Platform admins and the school's own admins.
 router.put("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    const found = await getClassById(String(req.params.id));
+    if (!(await managesSchool(req.user!, found?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const { grade_id, name } = updateClassSchema.parse(req.body);
 
     if (!(await gradeExists(grade_id))) {
@@ -102,14 +105,13 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only.
+// Platform admins and the school's own admins.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
     const found = await getClassById(String(req.params.id));
+    if (!(await managesSchool(req.user!, found?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     if (!found) {
       return res.status(404).json({ error: "Class not found" });
     }
@@ -124,23 +126,22 @@ router.delete("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Assigns a teacher to the class.
+// Platform admins and the school's own admins. Assigns a teacher to the class.
 router.post("/:id/teachers", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    const found = await getClassById(String(req.params.id));
+    if (!(await managesSchool(req.user!, found?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const { user_id } = addClassTeacherSchema.parse(req.body);
 
-    const found = await getClassById(String(req.params.id));
     if (!found) {
       return res.status(404).json({ error: "Class not found" });
     }
 
     const added = await addClassTeacher(found.id, user_id);
     if (!added) {
-      return res.status(404).json({ error: "Active teacher not found" });
+      return res.status(404).json({ error: "No active teacher of this school has this id" });
     }
     return res.status(201).json({ message: "Teacher added to the class" });
   } catch (error) {
@@ -148,13 +149,13 @@ router.post("/:id/teachers", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Removes a teacher from the class. The teacher's account stays.
+// Platform admins and the school's own admins. Removes a teacher from the class. The teacher's account stays.
 router.delete("/:id/teachers/:user_id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    const found = await getClassById(String(req.params.id));
+    if (!(await managesSchool(req.user!, found?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const removed = await removeClassTeacher(String(req.params.id), String(req.params.user_id));
     if (!removed) {
       return res.status(404).json({ error: "Teacher not found in this class" });
@@ -165,14 +166,16 @@ router.delete("/:id/teachers/:user_id", async (req: CustomRequest, res: Response
   }
 });
 
-// Admins and the class's own teachers. The class's current students.
+// Platform admins, the school's own admins and the class's own teachers. The class's current students.
 router.get("/:id/students", async (req: CustomRequest, res: Response) => {
   try {
     const found = await getClassById(String(req.params.id));
     if (!found) {
       return res.status(404).json({ error: "Class not found" });
     }
-    if (req.platform_role !== "admin" && !(await isClassTeacher(found.id, req.user!.id))) {
+    const allowed =
+      (await managesSchool(req.user!, found.school_id)) || (await isClassTeacher(found.id, req.user!.id));
+    if (!allowed) {
       return res.status(403).json({ error: "No permission" });
     }
     const students = await getClassStudents(found.id);
@@ -182,16 +185,15 @@ router.get("/:id/students", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Enrolls a student, who must already be in the class's school.
+// Platform admins and the school's own admins. Enrolls a student, who must already be in the class's school.
 router.post("/:id/students", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    const found = await getClassById(String(req.params.id));
+    if (!(await managesSchool(req.user!, found?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const { student_id } = enrollInClassSchema.parse(req.body);
 
-    const found = await getClassById(String(req.params.id));
     if (!found) {
       return res.status(404).json({ error: "Class not found" });
     }
@@ -213,13 +215,13 @@ router.post("/:id/students", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Ends the student's time in the class, and keeps the history.
+// Platform admins and the school's own admins. Ends the student's time in the class, and keeps the history.
 router.delete("/:id/students/:student_id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
+    const found = await getClassById(String(req.params.id));
+    if (!(await managesSchool(req.user!, found?.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     const ended = await leaveClass(String(req.params.id), String(req.params.student_id));
     if (!ended) {
       return res.status(404).json({ error: "Student not found in this class" });

@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import { getUserById } from "../model/users.js";
+import { getUserById } from "../models/users.js";
 
 // The user's current password hash is part of the signing key, so a token
 // stops working as soon as the password changes: each link works only once.

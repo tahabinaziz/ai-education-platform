@@ -1,6 +1,6 @@
 import type { NextFunction, Response } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
-import { getUserById } from "../model/users.js";
+import { getUserById } from "../models/users.js";
 import type { CustomRequest } from "../types/interface.js";
 
 // Is the user logged in and active?

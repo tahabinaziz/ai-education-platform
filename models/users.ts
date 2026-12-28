@@ -29,6 +29,15 @@ export async function getUserById(id: number) {
   return user;
 }
 
+// Every user, without passwords.
+export async function getAllUsers() {
+  return await sql`
+    SELECT id, email, full_name, platform_role, status
+    FROM users
+    ORDER BY id
+  `;
+}
+
 export async function resetPassword(email:string, plainText:string) {
   const temPwd = await generatePasswordHash(plainText);
   await sql`

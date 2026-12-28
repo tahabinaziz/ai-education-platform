@@ -1,5 +1,5 @@
 import type { NextFunction, Response } from "express";
-import { getUser } from "../model/users.js";
+import { getUser } from "../models/users.js";
 import jwt from "jsonwebtoken";
 import { flattenError, ZodError } from "zod";
 import { loginSchema } from "../schemas/auth.js";

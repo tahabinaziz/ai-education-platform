@@ -3,7 +3,7 @@ import cors from "cors";
 import express, { type ErrorRequestHandler, type Response } from "express";
 import { flattenError, ZodError } from "zod";
 import sql from "./db.js";
-import { getUser, registerUser, resetPassword } from "./model/users.js";
+import { getUser, registerUser, resetPassword } from "./models/users.js";
 import {
   forgetPasswordSchema,
   registerSchema,

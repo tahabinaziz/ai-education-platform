@@ -1,5 +1,5 @@
 import express, { type Response } from "express";
-import sql from "../db.js";
+import { getAllUsers } from "../models/users.js";
 import type { CustomRequest } from "../types/interface.js";
 
 const router = express.Router();
@@ -19,7 +19,7 @@ router.get("/users", async (req: CustomRequest, res: Response) => {
   }
 
   try {
-    const users = await sql`SELECT id, email, full_name, platform_role, status FROM users`;
+    const users = await getAllUsers();
     return res.json({ users });
   } catch (error) {
     console.error("Error fetching users:", error);

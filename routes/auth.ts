@@ -1,21 +1,40 @@
 import express, { type Response } from "express";
 import { flattenError, ZodError } from "zod";
 import authentication from "../middleware/authentication.js";
+import { InvitationError, registerWithInvitation } from "../models/invitations.js";
 import { getUser, registerUser, resetPassword } from "../models/users.js";
 import {
   forgetPasswordSchema,
   registerSchema,
+  registerWithCodeSchema,
   resetPasswordSchema,
 } from "../schemas/auth.js";
 import type { CustomRequest } from "../types/interface.js";
+import { hashClaimCode } from "../utility/claimCode.js";
 import { createResetToken, getResetTokenUser } from "../utility/resetToken.js";
 
 const router = express.Router();
 
 // Public routes: no login needed.
 
+// Teachers and parents can sign up on their own. With an invitation code, the
+// role comes from the invitation, and the new user joins the school at once.
 router.post("/registration", async (req, res) => {
   try {
+    if (req.body?.code !== undefined) {
+      const { name, email, password, code } = registerWithCodeSchema.parse(req.body);
+
+      const existing = await getUser(email);
+      if (existing.length > 0) {
+        return res.status(409).json({
+          error: "User already exists. Log in and accept the invitation instead",
+        });
+      }
+
+      const joined = await registerWithInvitation(name ?? "", email, password, hashClaimCode(code));
+      return res.status(201).json({ message: "New user has been created!", ...joined });
+    }
+
     const { name, email, password, platform_role } = registerSchema.parse(req.body);
 
     const existing = await getUser(email);
@@ -31,6 +50,9 @@ router.post("/registration", async (req, res) => {
         error: "Invalid input",
         fields: flattenError(error).fieldErrors,
       });
+    }
+    if (error instanceof InvitationError) {
+      return res.status(400).json({ error: error.message });
     }
     console.error("Registration failed:", error);
     return res.status(500).json({ error: "Could not create the user" });

@@ -7,6 +7,7 @@ import {
   deleteInvitation,
   getInvitation,
   getInvitations,
+  InvitationError,
 } from "../models/invitations.js";
 import { getSchoolById } from "../models/schools.js";
 import { acceptInvitationSchema, createInvitationSchema } from "../schemas/invitations.js";
@@ -91,12 +92,12 @@ router.post("/invitations/accept", async (req: CustomRequest, res: Response) => 
   try {
     const { code } = acceptInvitationSchema.parse(req.body);
 
-    const result = await acceptInvitation(req.user!, hashClaimCode(code));
-    if (result.error) {
-      return res.status(400).json({ error: result.error });
-    }
-    return res.status(201).json(result.accepted);
+    const accepted = await acceptInvitation(req.user!, hashClaimCode(code));
+    return res.status(201).json(accepted);
   } catch (error) {
+    if (error instanceof InvitationError) {
+      return res.status(400).json({ error: error.message });
+    }
     return sendError(res, error);
   }
 });

@@ -8,7 +8,7 @@ CREATE TABLE users (
     email VARCHAR(255) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,        -- save the hash, not the real password
     full_name VARCHAR(80) NOT NULL,
-    platform_role VARCHAR(30) CHECK (platform_role IN ('admin', 'parent', 'teacher', 'student')),
+    platform_role VARCHAR(30) CHECK (platform_role IN ('admin', 'school_admin', 'parent', 'teacher', 'student')),
     status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'suspended', 'deleted')),
     profile_pic VARCHAR(255),
     created_on TIMESTAMPTZ NOT NULL DEFAULT now()

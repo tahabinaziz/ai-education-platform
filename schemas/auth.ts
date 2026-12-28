@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { text } from "./common.js";
 
 const email = z
   .string("Email is required")
@@ -29,12 +30,18 @@ export const registerSchema = z.object({
       error: "Name contains invalid characters",
     })
     .optional(),
-  // Students don't sign up: school admins add them.
+  // Students don't sign up: school admins add them. A school admin signs up with
+  // an invitation code instead (see below).
   // Never add "admin" here: anyone can register with any role in this list.
   platform_role: z.enum(["teacher", "parent"], {
     error: "Role must be teacher or parent",
   }),
 });
+
+// Sign-up with an invitation code. The role comes from the invitation, so it isn't sent.
+export const registerWithCodeSchema = registerSchema
+  .omit({ platform_role: true })
+  .extend({ code: text("Code", 30) });
 
 // Only checks that a password was sent: its rules apply at registration.
 export const loginSchema = z.object({

@@ -30,13 +30,13 @@ export async function getMemberRole(schoolId: string, userId: string) {
   return member?.role as string | undefined;
 }
 
-// Only active teachers and platform admins can work at a school, and only
-// teachers can have the role teacher.
+// Only active teachers, school admins and platform admins can work at a school.
+// Platform admins can't have the role teacher.
 export async function canBeMember(userId: number, role: string) {
   const rows = await sql`
     SELECT 1 FROM users
     WHERE id = ${userId} AND status = 'active'
-      AND (platform_role = 'teacher' OR (platform_role = 'admin' AND ${role} = 'school_admin'))
+      AND (platform_role IN ('teacher', 'school_admin') OR (platform_role = 'admin' AND ${role} = 'school_admin'))
   `;
   return rows.length > 0;
 }

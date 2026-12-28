@@ -81,7 +81,8 @@ export async function getClassTeachers(classId: number) {
   `;
 }
 
-// Returns undefined if there is no active teacher with this id in the class's school.
+// A school admin can teach too. Returns undefined if the school has no active
+// teacher or school admin with this id.
 export async function addClassTeacher(classId: number, userId: number) {
   const [added] = await sql`
     INSERT INTO class_teachers (class_id, user_id)
@@ -90,7 +91,7 @@ export async function addClassTeacher(classId: number, userId: number) {
     JOIN school_memberships m ON m.school_id = c.school_id AND m.ended_at IS NULL
     JOIN users u ON u.id = m.user_id
     WHERE c.id = ${classId} AND u.id = ${userId}
-      AND u.platform_role = 'teacher' AND u.status = 'active'
+      AND u.platform_role IN ('teacher', 'school_admin') AND u.status = 'active'
     RETURNING class_id, user_id
   `;
   return added;

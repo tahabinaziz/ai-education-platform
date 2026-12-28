@@ -20,6 +20,10 @@ export const id = (label: string) =>
     // The largest PostgreSQL INTEGER.
     .max(2147483647, `${label} is not valid`);
 
+export const status = z.enum(["draft", "active", "retired"], {
+  error: "Status must be draft, active or retired",
+});
+
 // The position in lists: the lowest number comes first.
 export const sortOrder = z
   .int("Sort order must be a whole number")

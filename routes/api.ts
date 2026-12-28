@@ -1,6 +1,8 @@
 import express from "express";
 import authorization from "../middleware/authorization.js";
+import academicYearRoutes from "./academicYears.js";
 import curriculaRoutes from "./curricula.js";
+import schoolRoutes from "./schools.js";
 import subjectRoutes from "./subjects.js";
 import syllabusRoutes from "./syllabuses.js";
 import userRoutes from "./users.js";
@@ -11,7 +13,9 @@ const router = express.Router();
 router.use(authorization);
 
 router.use("/", userRoutes);
+router.use("/academic-years", academicYearRoutes);
 router.use("/curricula", curriculaRoutes);
+router.use("/schools", schoolRoutes);
 router.use("/subjects", subjectRoutes);
 router.use("/syllabuses", syllabusRoutes);
 

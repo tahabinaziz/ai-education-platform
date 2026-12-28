@@ -1,15 +1,11 @@
 import { z } from "zod";
-import { id, sortOrder, text } from "./common.js";
+import { id, sortOrder, status, text } from "./common.js";
 
 const language = z
   .string("Language must be text")
   .trim()
   .toLowerCase()
   .regex(/^[a-z]{2}$/, "Language must be 2 letters, such as en");
-
-const status = z.enum(["draft", "active", "retired"], {
-  error: "Status must be draft, active or retired",
-});
 
 export const createSyllabusSchema = z.object({
   curriculum_version_id: id("Curriculum version"),

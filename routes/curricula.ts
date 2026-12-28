@@ -2,13 +2,19 @@ import express, { type Response } from "express";
 import {
   createCurriculum,
   createGrade,
+  createVersion,
   deleteCurriculum,
   getCurricula,
   getCurriculumById,
   getGrades,
+  getVersions,
   updateCurriculum,
 } from "../models/curricula.js";
-import { createCurriculumSchema, createGradeSchema } from "../schemas/curricula.js";
+import {
+  createCurriculumSchema,
+  createGradeSchema,
+  createVersionSchema,
+} from "../schemas/curricula.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
 
@@ -27,15 +33,16 @@ router.get("/", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Any logged-in user. One curriculum, with its grades.
+// Any logged-in user. One curriculum, with its versions and grades.
 router.get("/:id", async (req: CustomRequest, res: Response) => {
   try {
     const curriculum = await getCurriculumById(String(req.params.id));
     if (!curriculum) {
       return res.status(404).json({ error: "Curriculum not found" });
     }
+    const versions = await getVersions(curriculum.id);
     const grades = await getGrades(curriculum.id);
-    return res.json({ curriculum: { ...curriculum, grades } });
+    return res.json({ curriculum: { ...curriculum, versions, grades } });
   } catch (error) {
     return sendError(res, error);
   }
@@ -95,6 +102,29 @@ router.delete("/:id", async (req: CustomRequest, res: Response) => {
     return res.json({ message: "Curriculum deleted" });
   } catch (error) {
     return sendError(res, error, { inUse: "This curriculum has grades that are in use, so it can't be deleted" });
+  }
+});
+
+// Admins only. Adds a version, such as "2027", to the curriculum in the URL.
+router.post("/:id/versions", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = createVersionSchema.parse(req.body);
+
+    const curriculum = await getCurriculumById(String(req.params.id));
+    if (!curriculum) {
+      return res.status(404).json({ error: "Curriculum not found" });
+    }
+
+    const version = await createVersion(curriculum.id, input);
+    return res.status(201).json({ version });
+  } catch (error) {
+    return sendError(res, error, {
+      duplicate: "This curriculum already has a version with this label",
+    });
   }
 });
 

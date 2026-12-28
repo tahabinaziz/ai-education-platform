@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { sortOrder, text } from "./common.js";
+import { sortOrder, status, text } from "./common.js";
 
-// The maximum lengths match the curricula and grades tables in db/schema.sql.
+// The maximum lengths match the curricula, curriculum_versions and grades tables in db/schema.sql.
 export const createCurriculumSchema = z.object({
   code: text("Code", 30).toUpperCase(),
   name: text("Name", 100),
@@ -13,5 +13,18 @@ export const createGradeSchema = z.object({
   name: text("Name", 50),
   sort_order: sortOrder,
 });
+
+export const createVersionSchema = z
+  .object({
+    label: text("Label", 50),
+    valid_from: z.iso.date("Valid from must be a date such as 2027-01-01"),
+    // Leave it out if the version has no end date yet.
+    valid_to: z.iso.date("Valid to must be a date such as 2029-12-31").optional(),
+    status: status.default("draft"),
+  })
+  .refine((version) => !version.valid_to || version.valid_to > version.valid_from, {
+    error: "Valid to must be after valid from",
+    path: ["valid_to"],
+  });
 
 export type CreateCurriculumInput = z.infer<typeof createCurriculumSchema>;

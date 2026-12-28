@@ -1,4 +1,6 @@
+import type { z } from "zod";
 import sql from "../db.js";
+import type { createVersionSchema } from "../schemas/curricula.js";
 
 export async function getCurricula() {
   return await sql`
@@ -51,6 +53,25 @@ export async function deleteCurriculum(id: number) {
     RETURNING id
   `;
   return curriculum;
+}
+
+// The dates are returned as text, such as 2027-01-01.
+export async function getVersions(curriculumId: number) {
+  return await sql`
+    SELECT id, label, valid_from::text, valid_to::text, status
+    FROM curriculum_versions
+    WHERE curriculum_id = ${curriculumId}
+    ORDER BY curriculum_versions.valid_from DESC, id DESC
+  `;
+}
+
+export async function createVersion(curriculumId: number, input: z.infer<typeof createVersionSchema>) {
+  const [version] = await sql`
+    INSERT INTO curriculum_versions (curriculum_id, label, valid_from, valid_to, status)
+    VALUES (${curriculumId}, ${input.label}, ${input.valid_from}, ${input.valid_to ?? null}, ${input.status})
+    RETURNING id, curriculum_id, label, valid_from::text, valid_to::text, status
+  `;
+  return version;
 }
 
 export async function getGrades(curriculumId: number) {

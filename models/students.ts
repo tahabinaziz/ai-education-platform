@@ -2,7 +2,7 @@ import type { z } from "zod";
 import sql from "../db.js";
 import type { createStudentSchema, studentSchema } from "../schemas/students.js";
 import type { AuthUser } from "../types/interface.js";
-import { inManagedSchool } from "./access.js";
+import { inManagedSchool, placeVisibleTo } from "./access.js";
 
 type StudentInput = z.infer<typeof studentSchema>;
 
@@ -26,9 +26,15 @@ function visibleTo(user: AuthUser) {
   return sql`false`;
 }
 
+// Each student comes with the schools they are in now.
 export async function getStudents(user: AuthUser) {
   return await sql`
-    SELECT s.id, s.full_name, s.birth_year, s.grade_id, g.name AS grade_name, s.school_name
+    SELECT s.id, s.full_name, s.birth_year, s.grade_id, g.name AS grade_name, s.school_name,
+      COALESCE((
+        SELECT json_agg(json_build_object('id', sc.id, 'name', sc.name) ORDER BY sc.name)
+        FROM school_enrollments place JOIN schools sc ON sc.id = place.school_id
+        WHERE place.student_id = s.id AND place.ended_on IS NULL AND ${placeVisibleTo(user)}
+      ), '[]') AS schools
     FROM students s JOIN grades g ON g.id = s.grade_id
     WHERE ${visibleTo(user)}
     ORDER BY s.full_name, s.id

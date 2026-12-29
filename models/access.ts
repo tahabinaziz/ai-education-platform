@@ -39,6 +39,16 @@ export function inManagedSchool(user: AuthUser) {
   )`;
 }
 
+// For queries on a student's schools or classes, as place: which of them may
+// this user see? Platform admins and parents see all, school staff only their own schools.
+export function placeVisibleTo(user: AuthUser) {
+  if (user.platform_role === "admin" || user.platform_role === "parent") return sql`true`;
+  return sql`EXISTS (
+    SELECT 1 FROM school_memberships m
+    WHERE m.school_id = place.school_id AND m.user_id = ${user.id} AND m.ended_at IS NULL
+  )`;
+}
+
 // For queries with schools as s: may this user see the school's years and
 // classes? Its members can, and the parents of its students.
 export function schoolVisibleTo(user: AuthUser) {

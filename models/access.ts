@@ -49,8 +49,8 @@ export function placeVisibleTo(user: AuthUser) {
   )`;
 }
 
-// For queries with schools as s: may this user see the school's years and
-// classes? Its members can, and the parents of its students.
+// For queries with schools as s: may this user see the school, its years and
+// its classes? Its members can, and the parents of its students.
 export function schoolVisibleTo(user: AuthUser) {
   if (user.platform_role === "admin") return sql`true`;
   return sql`(s.status = 'active' AND (

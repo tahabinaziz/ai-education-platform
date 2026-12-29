@@ -1,5 +1,5 @@
 import express, { type Response } from "express";
-import { managesSchool } from "../models/access.js";
+import { canSeeSchool, managesSchool } from "../models/access.js";
 import { enrollInSchool, getSchoolStudents, leaveSchool } from "../models/enrollments.js";
 import { addMember, canBeMember, getMemberRole, getMembers, removeMember } from "../models/members.js";
 import {
@@ -20,21 +20,22 @@ const router = express.Router();
 // routes/api.ts checks the login before every route in this file,
 // so req.user and req.platform_role are always set here.
 
-// Any logged-in user. Only admins see schools that aren't active.
+// Platform admins see all schools. School admins and teachers see the schools they
+// work at, and parents their children's schools.
 router.get("/", async (req: CustomRequest, res: Response) => {
   try {
-    const schools = await getSchools(req.platform_role !== "admin");
+    const schools = await getSchools(req.user!);
     return res.json({ schools });
   } catch (error) {
     return sendError(res, error);
   }
 });
 
-// Any logged-in user. Only admins see schools that aren't active.
+// The same rules as above.
 router.get("/:id", async (req: CustomRequest, res: Response) => {
   try {
     const school = await getSchoolById(String(req.params.id));
-    if (!school || (school.status !== "active" && req.platform_role !== "admin")) {
+    if (!school || !(await canSeeSchool(req.user!, school.id))) {
       return res.status(404).json({ error: "School not found" });
     }
     return res.json({ school });

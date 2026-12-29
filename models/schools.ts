@@ -1,15 +1,18 @@
 import type { z } from "zod";
 import sql from "../db.js";
 import type { createSchoolSchema } from "../schemas/schools.js";
+import type { AuthUser } from "../types/interface.js";
+import { schoolVisibleTo } from "./access.js";
 
 type SchoolInput = z.infer<typeof createSchoolSchema>;
 
-export async function getSchools(onlyActive: boolean) {
+// Platform admins get every school. Others get only their own active schools.
+export async function getSchools(user: AuthUser) {
   return await sql`
-    SELECT id, name, country_code, timezone, status
-    FROM schools
-    WHERE status = 'active' OR NOT ${onlyActive}::boolean
-    ORDER BY name, id
+    SELECT s.id, s.name, s.country_code, s.timezone, s.status
+    FROM schools s
+    WHERE ${schoolVisibleTo(user)}
+    ORDER BY s.name, s.id
   `;
 }
 

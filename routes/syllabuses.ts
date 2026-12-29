@@ -1,4 +1,5 @@
 import express, { type Response } from "express";
+import { isSyllabusInUse } from "../models/classSubjects.js";
 import {
   createSyllabus,
   createUnit,
@@ -92,6 +93,11 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
       return res.status(problem.status).json({ error: problem.error });
     }
 
+    const current = await getSyllabusById(String(req.params.id));
+    if (current && current.grade_id !== input.grade_id && (await isSyllabusInUse(current.id))) {
+      return res.status(400).json({ error: "Classes use this syllabus, so its grade can't be changed" });
+    }
+
     const syllabus = await updateSyllabus(String(req.params.id), input);
     if (!syllabus) {
       return res.status(404).json({ error: "Syllabus not found" });
@@ -115,7 +121,7 @@ router.delete("/:id", async (req: CustomRequest, res: Response) => {
     }
     return res.json({ message: "Syllabus deleted" });
   } catch (error) {
-    return sendError(res, error);
+    return sendError(res, error, { inUse: "Classes use this syllabus, so it can't be deleted" });
   }
 });
 

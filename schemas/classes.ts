@@ -11,4 +11,13 @@ export const createClassSchema = z.object({
 // No academic_year_id: a class stays in its academic year.
 export const updateClassSchema = createClassSchema.omit({ academic_year_id: true });
 
+// Leave teacher_id out, or send null, when there is no teacher yet.
+export const addClassSubjectSchema = z.object({
+  syllabus_id: id("Syllabus"),
+  teacher_id: id("Teacher").nullable().default(null),
+});
+
+// null removes the teacher from the subject.
+export const updateClassSubjectSchema = z.object({ teacher_id: id("Teacher").nullable() });
+
 export const addClassTeacherSchema = z.object({ user_id: id("User") });

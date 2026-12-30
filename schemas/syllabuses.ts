@@ -29,3 +29,6 @@ export const createUnitSchema = z.object({
   parent_unit_id: id("Parent unit").optional(),
   sort_order: sortOrder,
 });
+
+// The position is required here, so an update can't move a unit to the top by accident.
+export const updateUnitSchema = createUnitSchema.extend({ sort_order: sortOrder.unwrap() });

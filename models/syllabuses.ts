@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import sql from "../db.js";
-import type { createSyllabusSchema, createUnitSchema } from "../schemas/syllabuses.js";
+import type { createSyllabusSchema, createUnitSchema, updateUnitSchema } from "../schemas/syllabuses.js";
 import type { AuthUser } from "../types/interface.js";
 import { curriculumVisibleTo } from "./access.js";
 
@@ -91,11 +91,11 @@ export async function getUnits(syllabusId: number) {
   `;
 }
 
-// Only finds units inside this syllabus.
-export async function getUnit(syllabusId: number, unitId: number) {
+// Only finds units inside this syllabus. The ids may come from the URL, so they are compared as text.
+export async function getUnit(syllabusId: number | string, unitId: number | string) {
   const [unit] = await sql`
     SELECT id, kind FROM syllabus_units
-    WHERE id = ${unitId} AND syllabus_id = ${syllabusId}
+    WHERE id::text = ${String(unitId)} AND syllabus_id::text = ${String(syllabusId)}
   `;
   return unit;
 }
@@ -107,4 +107,22 @@ export async function createUnit(syllabusId: number, input: z.infer<typeof creat
     RETURNING id, syllabus_id, parent_unit_id, kind, title, sort_order
   `;
   return unit;
+}
+
+// The kind never changes, because the units inside this one depend on it.
+export async function updateUnit(id: number, input: z.infer<typeof updateUnitSchema>) {
+  const [unit] = await sql`
+    UPDATE syllabus_units SET
+      parent_unit_id = ${input.parent_unit_id ?? null},
+      title = ${input.title},
+      sort_order = ${input.sort_order}
+    WHERE id = ${id}
+    RETURNING id, syllabus_id, parent_unit_id, kind, title, sort_order
+  `;
+  return unit;
+}
+
+// Also deletes the units inside it, and their learning objectives.
+export async function deleteUnit(id: number) {
+  await sql`DELETE FROM syllabus_units WHERE id = ${id}`;
 }

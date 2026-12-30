@@ -5,14 +5,16 @@ import {
   createSyllabus,
   createUnit,
   deleteSyllabus,
+  deleteUnit,
   getSyllabusById,
   getSyllabuses,
   getSyllabusLinks,
   getUnit,
   getUnits,
   updateSyllabus,
+  updateUnit,
 } from "../models/syllabuses.js";
-import { createSyllabusSchema, createUnitSchema, updateSyllabusSchema } from "../schemas/syllabuses.js";
+import { createSyllabusSchema, createUnitSchema, updateSyllabusSchema, updateUnitSchema } from "../schemas/syllabuses.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
 
@@ -33,6 +35,17 @@ async function findLinkError(input: { curriculum_version_id: number; grade_id: n
   if (links.version_curriculum_id !== links.grade_curriculum_id) {
     return { status: 400, error: "The grade and the version belong to different curricula" };
   }
+}
+
+// What is wrong with the parent of a unit, if anything.
+async function findParentError(
+  syllabusId: number | string,
+  input: { kind: keyof typeof parentKinds; parent_unit_id?: number | undefined },
+) {
+  const parentKind = parentKinds[input.kind];
+  if (!parentKind) return input.parent_unit_id ? "A chapter can't have a parent unit" : undefined;
+  const parent = input.parent_unit_id && (await getUnit(syllabusId, input.parent_unit_id));
+  if (!parent || parent.kind !== parentKind) return `A ${input.kind} must be inside a ${parentKind} of this syllabus`;
 }
 
 // Platform admins see all syllabuses. Others see those of their own schools' curricula, without drafts.
@@ -143,17 +156,60 @@ router.post("/:id/units", async (req: CustomRequest, res: Response) => {
       return res.status(404).json({ error: "Syllabus not found" });
     }
 
-    const parentKind = parentKinds[input.kind];
-    const parent = input.parent_unit_id && (await getUnit(syllabus.id, input.parent_unit_id));
-    if (!parentKind && input.parent_unit_id) {
-      return res.status(400).json({ error: "A chapter can't have a parent unit" });
-    }
-    if (parentKind && (!parent || parent.kind !== parentKind)) {
-      return res.status(400).json({ error: `A ${input.kind} must be inside a ${parentKind} of this syllabus` });
+    const problem = await findParentError(syllabus.id, input);
+    if (problem) {
+      return res.status(400).json({ error: problem });
     }
 
     const unit = await createUnit(syllabus.id, input);
     return res.status(201).json({ unit });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. The kind can't be changed, but a topic or subtopic can move to another parent.
+router.put("/:id/units/:unit_id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "platform_admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = updateUnitSchema.parse(req.body);
+
+    const current = await getUnit(String(req.params.id), String(req.params.unit_id));
+    if (!current) {
+      return res.status(404).json({ error: "Unit not found" });
+    }
+    if (current.kind !== input.kind) {
+      return res.status(400).json({ error: "The kind of a unit can't be changed" });
+    }
+
+    const problem = await findParentError(String(req.params.id), input);
+    if (problem) {
+      return res.status(400).json({ error: problem });
+    }
+
+    const unit = await updateUnit(current.id, input);
+    return res.json({ unit });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. Also deletes the units inside it.
+router.delete("/:id/units/:unit_id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "platform_admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const unit = await getUnit(String(req.params.id), String(req.params.unit_id));
+    if (!unit) {
+      return res.status(404).json({ error: "Unit not found" });
+    }
+    await deleteUnit(unit.id);
+    return res.json({ message: "Unit deleted" });
   } catch (error) {
     return sendError(res, error);
   }

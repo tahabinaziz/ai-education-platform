@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import sql from "../db.js";
-import type { createVersionSchema, updateGradeSchema } from "../schemas/curricula.js";
+import type { createVersionSchema, updateGradeSchema, updateVersionSchema } from "../schemas/curricula.js";
 import type { AuthUser } from "../types/interface.js";
 import { curriculumVisibleTo } from "./access.js";
 
@@ -74,6 +74,39 @@ export async function createVersion(curriculumId: number, input: z.infer<typeof 
     INSERT INTO curriculum_versions (curriculum_id, label, valid_from, valid_to, status)
     VALUES (${curriculumId}, ${input.label}, ${input.valid_from}, ${input.valid_to ?? null}, ${input.status})
     RETURNING id, curriculum_id, label, valid_from::text, valid_to::text, status
+  `;
+  return version;
+}
+
+// Returns undefined if the curriculum has no such version.
+export async function updateVersion(
+  curriculumId: string,
+  versionId: string,
+  input: z.infer<typeof updateVersionSchema>,
+) {
+  const [version] = await sql`
+    UPDATE curriculum_versions
+    SET label = ${input.label}, valid_from = ${input.valid_from}, valid_to = ${input.valid_to ?? null}, status = ${input.status}
+    WHERE id::text = ${versionId} AND curriculum_id::text = ${curriculumId}
+    RETURNING id, curriculum_id, label, valid_from::text, valid_to::text, status
+  `;
+  return version;
+}
+
+export async function getVersion(curriculumId: string, versionId: string) {
+  const [version] = await sql`
+    SELECT id FROM curriculum_versions WHERE id::text = ${versionId} AND curriculum_id::text = ${curriculumId}
+  `;
+  return version;
+}
+
+// Returns undefined, and deletes nothing, if the version has syllabuses: they would
+// be deleted with it.
+export async function deleteVersion(id: number) {
+  const [version] = await sql`
+    DELETE FROM curriculum_versions
+    WHERE id = ${id} AND NOT EXISTS (SELECT 1 FROM syllabuses WHERE curriculum_version_id = ${id})
+    RETURNING id
   `;
   return version;
 }

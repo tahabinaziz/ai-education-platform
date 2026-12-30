@@ -30,4 +30,7 @@ export const createVersionSchema = z
     path: ["valid_to"],
   });
 
+// The status is required here, so an update can't turn an active version into a draft by accident.
+export const updateVersionSchema = createVersionSchema.safeExtend({ status });
+
 export type CreateCurriculumInput = z.infer<typeof createCurriculumSchema>;

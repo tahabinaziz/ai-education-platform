@@ -6,19 +6,23 @@ import {
   createVersion,
   deleteCurriculum,
   deleteGrade,
+  deleteVersion,
   getCurricula,
   getCurriculumById,
   getGrade,
   getGrades,
+  getVersion,
   getVersions,
   updateCurriculum,
   updateGrade,
+  updateVersion,
 } from "../models/curricula.js";
 import {
   createCurriculumSchema,
   createGradeSchema,
   createVersionSchema,
   updateGradeSchema,
+  updateVersionSchema,
 } from "../schemas/curricula.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
@@ -130,6 +134,49 @@ router.post("/:id/versions", async (req: CustomRequest, res: Response) => {
     return sendError(res, error, {
       duplicate: "This curriculum already has a version with this label",
     });
+  }
+});
+
+// Admins only.
+router.put("/:id/versions/:version_id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "platform_admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = updateVersionSchema.parse(req.body);
+
+    const version = await updateVersion(String(req.params.id), String(req.params.version_id), input);
+    if (!version) {
+      return res.status(404).json({ error: "Version not found in this curriculum" });
+    }
+    return res.json({ version });
+  } catch (error) {
+    return sendError(res, error, {
+      duplicate: "This curriculum already has a version with this label",
+    });
+  }
+});
+
+// Admins only.
+router.delete("/:id/versions/:version_id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "platform_admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const version = await getVersion(String(req.params.id), String(req.params.version_id));
+    if (!version) {
+      return res.status(404).json({ error: "Version not found in this curriculum" });
+    }
+
+    const deleted = await deleteVersion(version.id);
+    if (!deleted) {
+      return res.status(400).json({ error: "This version has syllabuses. Delete them first" });
+    }
+    return res.json({ message: "Version deleted" });
+  } catch (error) {
+    return sendError(res, error);
   }
 });
 

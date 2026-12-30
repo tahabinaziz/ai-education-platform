@@ -1,19 +1,23 @@
 import type { z } from "zod";
 import sql from "../db.js";
 import type { createSyllabusSchema, createUnitSchema } from "../schemas/syllabuses.js";
+import type { AuthUser } from "../types/interface.js";
+import { curriculumVisibleTo } from "./access.js";
 
 type SyllabusInput = z.infer<typeof createSyllabusSchema>;
 
-export async function getSyllabuses(includeDrafts: boolean) {
+// Platform admins get every syllabus. Others get those of their own schools' curricula, without drafts.
+export async function getSyllabuses(user: AuthUser) {
   return await sql`
     SELECT s.id, s.curriculum_version_id, s.grade_id, s.subject_id, s.subject_code, s.language, s.status,
-      c.name AS curriculum_name, v.label AS version_label, g.name AS grade_name, sub.name AS subject_name
+      c.id AS curriculum_id, c.name AS curriculum_name, v.label AS version_label, g.name AS grade_name, sub.name AS subject_name
     FROM syllabuses s
     JOIN curriculum_versions v ON v.id = s.curriculum_version_id
     JOIN curricula c ON c.id = v.curriculum_id
     JOIN grades g ON g.id = s.grade_id
     JOIN subjects sub ON sub.id = s.subject_id
-    WHERE s.status <> 'draft' OR ${includeDrafts}
+    WHERE ${curriculumVisibleTo(user)}
+      ${user.platform_role === "platform_admin" ? sql`` : sql`AND s.status <> 'draft'`}
     ORDER BY c.name, g.sort_order, sub.name
   `;
 }
@@ -22,7 +26,7 @@ export async function getSyllabuses(includeDrafts: boolean) {
 export async function getSyllabusById(id: string) {
   const [syllabus] = await sql`
     SELECT s.id, s.curriculum_version_id, s.grade_id, s.subject_id, s.subject_code, s.language, s.status,
-      c.name AS curriculum_name, v.label AS version_label, g.name AS grade_name, sub.name AS subject_name
+      c.id AS curriculum_id, c.name AS curriculum_name, v.label AS version_label, g.name AS grade_name, sub.name AS subject_name
     FROM syllabuses s
     JOIN curriculum_versions v ON v.id = s.curriculum_version_id
     JOIN curricula c ON c.id = v.curriculum_id

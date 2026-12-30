@@ -14,13 +14,23 @@ CREATE TABLE users (
     created_on TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE curricula (
+    id SERIAL PRIMARY KEY,
+    code VARCHAR(30) NOT NULL UNIQUE,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    education_system VARCHAR(100),
+    created_on TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE schools (
     id SERIAL PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     country_code CHAR(2) NOT NULL,
     timezone VARCHAR(50) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'suspended')),
-    created_on TIMESTAMPTZ NOT NULL DEFAULT now()
+    curriculum_id INTEGER,                 -- the one curriculum the school teaches; empty until it is chosen
+    created_on TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT schools_curriculum_id_fkey FOREIGN KEY (curriculum_id) REFERENCES curricula (id)  -- no cascade: a curriculum in use cannot be deleted
 );
 
 CREATE TABLE school_memberships (
@@ -50,14 +60,6 @@ CREATE TABLE invitations (
 );
 
 -- ========== CURRICULUM ==========
-
-CREATE TABLE curricula (
-    id SERIAL PRIMARY KEY,
-    code VARCHAR(30) NOT NULL UNIQUE,
-    name VARCHAR(100) NOT NULL UNIQUE,
-    education_system VARCHAR(100),
-    created_on TIMESTAMPTZ NOT NULL DEFAULT now()
-);
 
 CREATE TABLE curriculum_versions (
     id SERIAL PRIMARY KEY,

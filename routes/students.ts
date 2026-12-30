@@ -2,7 +2,7 @@ import express, { type Response } from "express";
 import { managesSchool, managesStudent } from "../models/access.js";
 import { gradeExists } from "../models/classes.js";
 import { getStudentPlaces } from "../models/enrollments.js";
-import { getSchoolById } from "../models/schools.js";
+import { findGradeError, getSchoolById } from "../models/schools.js";
 import {
   claimStudent,
   createStudent,
@@ -10,6 +10,7 @@ import {
   getParents,
   getStudentById,
   getStudents,
+  isOtherCurriculum,
   removeParent,
   saveClaimCode,
   updateStudent,
@@ -65,6 +66,10 @@ router.post("/", async (req: CustomRequest, res: Response) => {
     if (!(await gradeExists(input.grade_id))) {
       return res.status(404).json({ error: "Grade not found" });
     }
+    const problem = input.school_id && (await findGradeError(input.school_id, input.grade_id));
+    if (problem) {
+      return res.status(problem.status).json({ error: problem.error });
+    }
 
     const student = await createStudent(input);
     return res.status(201).json({ student });
@@ -82,6 +87,9 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
     const input = studentSchema.parse(req.body);
     if (!(await gradeExists(input.grade_id))) {
       return res.status(404).json({ error: "Grade not found" });
+    }
+    if (await isOtherCurriculum(String(req.params.id), input.grade_id)) {
+      return res.status(400).json({ error: "This grade isn't in the curriculum of the student's school" });
     }
 
     const student = await updateStudent(String(req.params.id), input);

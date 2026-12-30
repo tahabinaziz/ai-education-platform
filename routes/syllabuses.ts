@@ -1,4 +1,5 @@
 import express, { type Response } from "express";
+import { canSeeCurriculum } from "../models/access.js";
 import { isSyllabusInUse } from "../models/classSubjects.js";
 import {
   createSyllabus,
@@ -34,21 +35,24 @@ async function findLinkError(input: { curriculum_version_id: number; grade_id: n
   }
 }
 
-// Any logged-in user. Only admins see drafts.
+// Platform admins see all syllabuses. Others see those of their own schools' curricula, without drafts.
 router.get("/", async (req: CustomRequest, res: Response) => {
   try {
-    const syllabuses = await getSyllabuses(req.platform_role === "platform_admin");
+    const syllabuses = await getSyllabuses(req.user!);
     return res.json({ syllabuses });
   } catch (error) {
     return sendError(res, error);
   }
 });
 
-// Any logged-in user. One syllabus, with its units. Only admins see drafts.
+// The same rules as above. One syllabus, with its units.
 router.get("/:id", async (req: CustomRequest, res: Response) => {
   try {
     const syllabus = await getSyllabusById(String(req.params.id));
-    if (!syllabus || (syllabus.status === "draft" && req.platform_role !== "platform_admin")) {
+    if (!syllabus || !(await canSeeCurriculum(req.user!, syllabus.curriculum_id))) {
+      return res.status(404).json({ error: "Syllabus not found" });
+    }
+    if (syllabus.status === "draft" && req.platform_role !== "platform_admin") {
       return res.status(404).json({ error: "Syllabus not found" });
     }
     const units = await getUnits(syllabus.id);

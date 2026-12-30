@@ -25,6 +25,8 @@ export const createSchoolSchema = z.object({
     error: "Timezone must be a name such as Europe/Berlin",
   }),
   status: status.default("pending"),
+  // The one curriculum the school teaches.
+  curriculum_id: id("Curriculum"),
 });
 
 export const addMemberSchema = z.object({

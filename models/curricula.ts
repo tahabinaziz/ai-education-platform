@@ -1,12 +1,16 @@
 import type { z } from "zod";
 import sql from "../db.js";
 import type { createVersionSchema } from "../schemas/curricula.js";
+import type { AuthUser } from "../types/interface.js";
+import { curriculumVisibleTo } from "./access.js";
 
-export async function getCurricula() {
+// Platform admins get every curriculum. Others get only those of their own schools.
+export async function getCurricula(user: AuthUser) {
   return await sql`
-    SELECT id, code, name, education_system
-    FROM curricula
-    ORDER BY name
+    SELECT c.id, c.code, c.name, c.education_system
+    FROM curricula c
+    WHERE ${curriculumVisibleTo(user)}
+    ORDER BY c.name
   `;
 }
 

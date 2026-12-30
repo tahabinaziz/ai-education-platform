@@ -70,6 +70,17 @@ export async function createStudent(input: z.infer<typeof createStudentSchema>) 
   });
 }
 
+// Does the grade belong to another curriculum than that of a school the student is in now?
+export async function isOtherCurriculum(studentId: string, gradeId: number) {
+  const rows = await sql`
+    SELECT 1 FROM school_enrollments e
+    JOIN schools sc ON sc.id = e.school_id
+    JOIN grades g ON g.id = ${gradeId}
+    WHERE e.student_id::text = ${studentId} AND e.ended_on IS NULL AND sc.curriculum_id <> g.curriculum_id
+  `;
+  return rows.length > 0;
+}
+
 // Returns undefined if the student doesn't exist.
 export async function updateStudent(id: string, input: StudentInput) {
   const [student] = await sql`

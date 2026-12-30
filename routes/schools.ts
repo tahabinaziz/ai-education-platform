@@ -1,12 +1,15 @@
 import express, { type Response } from "express";
 import { canSeeSchool, managesSchool } from "../models/access.js";
+import { getCurriculumById } from "../models/curricula.js";
 import { enrollInSchool, getSchoolStudents, leaveSchool } from "../models/enrollments.js";
 import { addMember, canBeMember, getMemberRole, getMembers, removeMember } from "../models/members.js";
 import {
   createSchool,
   deleteSchool,
+  findGradeError,
   getSchoolById,
   getSchools,
+  hasOtherGrades,
   updateSchool,
 } from "../models/schools.js";
 import { getStudentById } from "../models/students.js";
@@ -51,7 +54,12 @@ router.post("/", async (req: CustomRequest, res: Response) => {
   }
 
   try {
-    const school = await createSchool(createSchoolSchema.parse(req.body));
+    const input = createSchoolSchema.parse(req.body);
+    if (!(await getCurriculumById(String(input.curriculum_id)))) {
+      return res.status(404).json({ error: "Curriculum not found" });
+    }
+
+    const school = await createSchool(input);
     return res.status(201).json({ school });
   } catch (error) {
     return sendError(res, error);
@@ -66,6 +74,14 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
 
   try {
     const input = updateSchoolSchema.parse(req.body);
+    if (!(await getCurriculumById(String(input.curriculum_id)))) {
+      return res.status(404).json({ error: "Curriculum not found" });
+    }
+    if (await hasOtherGrades(String(req.params.id), input.curriculum_id)) {
+      return res.status(400).json({
+        error: "This school has classes or students with grades from another curriculum",
+      });
+    }
 
     const school = await updateSchool(String(req.params.id), input);
     if (!school) {
@@ -133,6 +149,10 @@ router.post("/:id/students", async (req: CustomRequest, res: Response) => {
     const student = await getStudentById(String(student_id), req.user!);
     if (!student) {
       return res.status(404).json({ error: "Student not found" });
+    }
+    const problem = await findGradeError(school.id, student.grade_id);
+    if (problem) {
+      return res.status(problem.status).json({ error: problem.error });
     }
 
     const enrollment = await enrollInSchool(school.id, student.id, student_number);

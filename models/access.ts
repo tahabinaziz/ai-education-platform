@@ -66,6 +66,18 @@ export function schoolVisibleTo(user: AuthUser) {
   ))`;
 }
 
+// For queries with curricula as c: may this user see the curriculum, its grades and
+// its syllabuses? Platform admins see all, others only those of the schools they can see.
+export function curriculumVisibleTo(user: AuthUser) {
+  if (user.platform_role === "platform_admin") return sql`true`;
+  return sql`EXISTS (SELECT 1 FROM schools s WHERE s.curriculum_id = c.id AND ${schoolVisibleTo(user)})`;
+}
+
+export async function canSeeCurriculum(user: AuthUser, curriculumId: number) {
+  const rows = await sql`SELECT 1 FROM curricula c WHERE c.id = ${curriculumId} AND ${curriculumVisibleTo(user)}`;
+  return rows.length > 0;
+}
+
 export async function canSeeSchool(user: AuthUser, schoolId: number) {
   const rows = await sql`SELECT 1 FROM schools s WHERE s.id = ${schoolId} AND ${schoolVisibleTo(user)}`;
   return rows.length > 0;

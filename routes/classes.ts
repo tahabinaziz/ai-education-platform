@@ -8,7 +8,6 @@ import {
   getClassById,
   getClasses,
   getClassTeachers,
-  gradeExists,
   removeClassTeacher,
   updateClass,
 } from "../models/classes.js";
@@ -28,6 +27,7 @@ import {
   isInSchool,
   leaveClass,
 } from "../models/enrollments.js";
+import { findGradeError } from "../models/schools.js";
 import { getStudentById } from "../models/students.js";
 import { getSyllabusById } from "../models/syllabuses.js";
 import {
@@ -86,8 +86,12 @@ router.post("/", async (req: CustomRequest, res: Response) => {
     }
     const { academic_year_id, grade_id, name } = createClassSchema.parse(req.body);
 
-    if (!(await gradeExists(grade_id))) {
-      return res.status(404).json({ error: "Grade not found" });
+    if (!year) {
+      return res.status(404).json({ error: "Academic year not found" });
+    }
+    const problem = await findGradeError(year.school_id, grade_id);
+    if (problem) {
+      return res.status(problem.status).json({ error: problem.error });
     }
     const created = await createClass(academic_year_id, grade_id, name);
     if (!created) {
@@ -108,10 +112,14 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
     }
     const { grade_id, name } = updateClassSchema.parse(req.body);
 
-    if (!(await gradeExists(grade_id))) {
-      return res.status(404).json({ error: "Grade not found" });
+    if (!found) {
+      return res.status(404).json({ error: "Class not found" });
     }
-    if (found && found.grade_id !== grade_id && (await hasSubjects(found.id))) {
+    const problem = await findGradeError(found.school_id, grade_id);
+    if (problem) {
+      return res.status(problem.status).json({ error: problem.error });
+    }
+    if (found.grade_id !== grade_id && (await hasSubjects(found.id))) {
       return res.status(400).json({ error: "Remove the class's subjects before you change its grade" });
     }
     const updated = await updateClass(String(req.params.id), grade_id, name);

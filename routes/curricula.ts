@@ -1,4 +1,5 @@
 import express, { type Response } from "express";
+import { canSeeCurriculum } from "../models/access.js";
 import {
   createCurriculum,
   createGrade,
@@ -23,21 +24,21 @@ const router = express.Router();
 // routes/api.ts checks the login before every route in this file,
 // so req.user and req.platform_role are always set here.
 
-// Any logged-in user.
+// Platform admins see all curricula. Others see only those of their own schools.
 router.get("/", async (req: CustomRequest, res: Response) => {
   try {
-    const curricula = await getCurricula();
+    const curricula = await getCurricula(req.user!);
     return res.json({ curricula });
   } catch (error) {
     return sendError(res, error);
   }
 });
 
-// Any logged-in user. One curriculum, with its versions and grades.
+// The same rules as above. One curriculum, with its versions and grades.
 router.get("/:id", async (req: CustomRequest, res: Response) => {
   try {
     const curriculum = await getCurriculumById(String(req.params.id));
-    if (!curriculum) {
+    if (!curriculum || !(await canSeeCurriculum(req.user!, curriculum.id))) {
       return res.status(404).json({ error: "Curriculum not found" });
     }
     const versions = await getVersions(curriculum.id);
@@ -101,7 +102,7 @@ router.delete("/:id", async (req: CustomRequest, res: Response) => {
     }
     return res.json({ message: "Curriculum deleted" });
   } catch (error) {
-    return sendError(res, error, { inUse: "This curriculum has grades that are in use, so it can't be deleted" });
+    return sendError(res, error, { inUse: "This curriculum is used by a school, class or student, so it can't be deleted" });
   }
 });
 

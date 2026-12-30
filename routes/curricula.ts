@@ -5,16 +5,20 @@ import {
   createGrade,
   createVersion,
   deleteCurriculum,
+  deleteGrade,
   getCurricula,
   getCurriculumById,
+  getGrade,
   getGrades,
   getVersions,
   updateCurriculum,
+  updateGrade,
 } from "../models/curricula.js";
 import {
   createCurriculumSchema,
   createGradeSchema,
   createVersionSchema,
+  updateGradeSchema,
 } from "../schemas/curricula.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
@@ -129,6 +133,20 @@ router.post("/:id/versions", async (req: CustomRequest, res: Response) => {
   }
 });
 
+// The same rules as for the curriculum. Its grades, in order.
+router.get("/:id/grades", async (req: CustomRequest, res: Response) => {
+  try {
+    const curriculum = await getCurriculumById(String(req.params.id));
+    if (!curriculum || !(await canSeeCurriculum(req.user!, curriculum.id))) {
+      return res.status(404).json({ error: "Curriculum not found" });
+    }
+    const grades = await getGrades(curriculum.id);
+    return res.json({ grades });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
 // Admins only. Adds a grade to the curriculum in the URL.
 router.post("/:id/grades", async (req: CustomRequest, res: Response) => {
   if (req.platform_role !== "platform_admin") {
@@ -149,6 +167,50 @@ router.post("/:id/grades", async (req: CustomRequest, res: Response) => {
     return sendError(res, error, {
       duplicate: "This curriculum already has a grade with this code or name",
     });
+  }
+});
+
+// Admins only.
+router.put("/:id/grades/:grade_id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "platform_admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  try {
+    const input = updateGradeSchema.parse(req.body);
+
+    const grade = await updateGrade(String(req.params.id), String(req.params.grade_id), input);
+    if (!grade) {
+      return res.status(404).json({ error: "Grade not found in this curriculum" });
+    }
+    return res.json({ grade });
+  } catch (error) {
+    return sendError(res, error, {
+      duplicate: "This curriculum already has a grade with this code or name",
+    });
+  }
+});
+
+// Admins only.
+router.delete("/:id/grades/:grade_id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "platform_admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+
+  const inUse = "This grade is used by a class, student or syllabus, so it can't be deleted";
+  try {
+    const grade = await getGrade(String(req.params.id), String(req.params.grade_id));
+    if (!grade) {
+      return res.status(404).json({ error: "Grade not found in this curriculum" });
+    }
+
+    const deleted = await deleteGrade(grade.id);
+    if (!deleted) {
+      return res.status(400).json({ error: inUse });
+    }
+    return res.json({ message: "Grade deleted" });
+  } catch (error) {
+    return sendError(res, error, { inUse });
   }
 });
 

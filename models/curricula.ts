@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import sql from "../db.js";
-import type { createVersionSchema } from "../schemas/curricula.js";
+import type { createVersionSchema, updateGradeSchema } from "../schemas/curricula.js";
 import type { AuthUser } from "../types/interface.js";
 import { curriculumVisibleTo } from "./access.js";
 
@@ -92,6 +92,39 @@ export async function createGrade(curriculumId: number, code: string, name: stri
     INSERT INTO grades (curriculum_id, code, name, sort_order)
     VALUES (${curriculumId}, ${code}, ${name}, ${sortOrder})
     RETURNING id, curriculum_id, code, name, sort_order
+  `;
+  return grade;
+}
+
+// Only finds grades of this curriculum. Returns undefined if there is none with this id.
+export async function updateGrade(
+  curriculumId: string,
+  gradeId: string,
+  input: z.infer<typeof updateGradeSchema>,
+) {
+  const [grade] = await sql`
+    UPDATE grades
+    SET code = ${input.code}, name = ${input.name}, sort_order = ${input.sort_order}
+    WHERE id::text = ${gradeId} AND curriculum_id::text = ${curriculumId}
+    RETURNING id, curriculum_id, code, name, sort_order
+  `;
+  return grade;
+}
+
+export async function getGrade(curriculumId: string, gradeId: string) {
+  const [grade] = await sql`
+    SELECT id FROM grades WHERE id::text = ${gradeId} AND curriculum_id::text = ${curriculumId}
+  `;
+  return grade;
+}
+
+// Returns undefined, and deletes nothing, if the grade has syllabuses: they would
+// be deleted with it. Classes and students cause a database error instead.
+export async function deleteGrade(id: number) {
+  const [grade] = await sql`
+    DELETE FROM grades
+    WHERE id = ${id} AND NOT EXISTS (SELECT 1 FROM syllabuses WHERE grade_id = ${id})
+    RETURNING id
   `;
   return grade;
 }

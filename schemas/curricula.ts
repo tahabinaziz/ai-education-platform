@@ -14,6 +14,9 @@ export const createGradeSchema = z.object({
   sort_order: sortOrder,
 });
 
+// The position is required here, so an update can't move a grade to the top by accident.
+export const updateGradeSchema = createGradeSchema.extend({ sort_order: sortOrder.unwrap() });
+
 export const createVersionSchema = z
   .object({
     label: text("Label", 50),

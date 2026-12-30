@@ -106,7 +106,7 @@ async function joinSchool(tx: TransactionSql, user: AuthUser, codeHash: string) 
   const { school_id, role, student_id, relationship } = invitation;
   // Teacher and school admin accounts can have either role in a school.
   const allowed: Record<string, string[]> = {
-    school_admin: ["school_admin", "teacher", "admin"],
+    school_admin: ["school_admin", "teacher", "platform_admin"],
     teacher: ["teacher", "school_admin"],
     parent: ["parent"],
   };

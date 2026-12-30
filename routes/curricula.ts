@@ -50,7 +50,7 @@ router.get("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.post("/", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -66,7 +66,7 @@ router.post("/", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.put("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -85,7 +85,7 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only. Also deletes its grades and versions.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -107,7 +107,7 @@ router.delete("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only. Adds a version, such as "2027", to the curriculum in the URL.
 router.post("/:id/versions", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -130,7 +130,7 @@ router.post("/:id/versions", async (req: CustomRequest, res: Response) => {
 
 // Admins only. Adds a grade to the curriculum in the URL.
 router.post("/:id/grades", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 

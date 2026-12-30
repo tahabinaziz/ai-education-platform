@@ -8,7 +8,7 @@ import type { AuthUser } from "../types/interface.js";
 // school admins only their own, while it is active. schoolId may come straight
 // from a request, so it is compared as text. No school means no permission.
 export async function managesSchool(user: AuthUser, schoolId: unknown) {
-  if (user.platform_role === "admin") return true;
+  if (user.platform_role === "platform_admin") return true;
   if (schoolId === undefined || schoolId === null) return false;
   const rows = await sql`
     SELECT 1 FROM school_memberships m JOIN schools s ON s.id = m.school_id
@@ -20,7 +20,7 @@ export async function managesSchool(user: AuthUser, schoolId: unknown) {
 
 // Can this user manage this student? School admins can while the student is in their school.
 export async function managesStudent(user: AuthUser, studentId: string) {
-  if (user.platform_role === "admin") return true;
+  if (user.platform_role === "platform_admin") return true;
   const rows = await sql`
     SELECT 1 FROM students s
     WHERE s.id::text = ${studentId} AND ${inManagedSchool(user)}
@@ -42,7 +42,7 @@ export function inManagedSchool(user: AuthUser) {
 // For queries on a student's schools or classes, as place: which of them may
 // this user see? Platform admins and parents see all, school staff only their own schools.
 export function placeVisibleTo(user: AuthUser) {
-  if (user.platform_role === "admin" || user.platform_role === "parent") return sql`true`;
+  if (user.platform_role === "platform_admin" || user.platform_role === "parent") return sql`true`;
   return sql`EXISTS (
     SELECT 1 FROM school_memberships m
     WHERE m.school_id = place.school_id AND m.user_id = ${user.id} AND m.ended_at IS NULL
@@ -52,7 +52,7 @@ export function placeVisibleTo(user: AuthUser) {
 // For queries with schools as s: may this user see the school, its years and
 // its classes? Its members can, and the parents of its students.
 export function schoolVisibleTo(user: AuthUser) {
-  if (user.platform_role === "admin") return sql`true`;
+  if (user.platform_role === "platform_admin") return sql`true`;
   return sql`(s.status = 'active' AND (
     EXISTS (
       SELECT 1 FROM school_memberships m

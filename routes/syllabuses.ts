@@ -37,7 +37,7 @@ async function findLinkError(input: { curriculum_version_id: number; grade_id: n
 // Any logged-in user. Only admins see drafts.
 router.get("/", async (req: CustomRequest, res: Response) => {
   try {
-    const syllabuses = await getSyllabuses(req.platform_role === "admin");
+    const syllabuses = await getSyllabuses(req.platform_role === "platform_admin");
     return res.json({ syllabuses });
   } catch (error) {
     return sendError(res, error);
@@ -48,7 +48,7 @@ router.get("/", async (req: CustomRequest, res: Response) => {
 router.get("/:id", async (req: CustomRequest, res: Response) => {
   try {
     const syllabus = await getSyllabusById(String(req.params.id));
-    if (!syllabus || (syllabus.status === "draft" && req.platform_role !== "admin")) {
+    if (!syllabus || (syllabus.status === "draft" && req.platform_role !== "platform_admin")) {
       return res.status(404).json({ error: "Syllabus not found" });
     }
     const units = await getUnits(syllabus.id);
@@ -60,7 +60,7 @@ router.get("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only. Adds a syllabus: one subject, for one grade, in one curriculum version.
 router.post("/", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -81,7 +81,7 @@ router.post("/", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.put("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -110,7 +110,7 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only. Also deletes its units.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -127,7 +127,7 @@ router.delete("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only. Adds a chapter, topic or subtopic to the syllabus in the URL.
 router.post("/:id/units", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 

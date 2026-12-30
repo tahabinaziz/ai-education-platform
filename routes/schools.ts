@@ -46,7 +46,7 @@ router.get("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.post("/", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -60,7 +60,7 @@ router.post("/", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.put("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -79,7 +79,7 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -180,7 +180,7 @@ router.get("/:id/members", async (req: CustomRequest, res: Response) => {
 
 // Platform admins only. Adds a teacher or school admin directly. School admins send an invitation instead.
 router.post("/:id/members", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -213,7 +213,7 @@ router.delete("/:id/members/:user_id", async (req: CustomRequest, res: Response)
     }
     // School admins remove teachers. Only platform admins remove a school admin.
     const role = await getMemberRole(String(req.params.id), String(req.params.user_id));
-    if (role === "school_admin" && req.platform_role !== "admin") {
+    if (role === "school_admin" && req.platform_role !== "platform_admin") {
       return res.status(403).json({ error: "Only a platform admin can remove a school admin" });
     }
 

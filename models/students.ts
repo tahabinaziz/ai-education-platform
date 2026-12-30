@@ -10,7 +10,7 @@ type StudentInput = z.infer<typeof studentSchema>;
 // school admins those now in their school, teachers those now in their classes,
 // and parents their own children. Others see none.
 function visibleTo(user: AuthUser) {
-  if (user.platform_role === "admin") return sql`true`;
+  if (user.platform_role === "platform_admin") return sql`true`;
   if (user.platform_role === "teacher" || user.platform_role === "school_admin") {
     return sql`(${inManagedSchool(user)} OR EXISTS (
       SELECT 1 FROM class_enrollments e

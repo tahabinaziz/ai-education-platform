@@ -36,7 +36,7 @@ export async function canBeMember(userId: number, role: string) {
   const rows = await sql`
     SELECT 1 FROM users
     WHERE id = ${userId} AND status = 'active'
-      AND (platform_role IN ('teacher', 'school_admin') OR (platform_role = 'admin' AND ${role} = 'school_admin'))
+      AND (platform_role IN ('teacher', 'school_admin') OR (platform_role IN ('platform_admin', 'admin') AND ${role} = 'school_admin'))
   `;
   return rows.length > 0;
 }

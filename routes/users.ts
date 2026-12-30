@@ -21,7 +21,7 @@ router.get("/me", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.get("/users", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 

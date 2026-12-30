@@ -32,7 +32,7 @@ export const registerSchema = z.object({
     .optional(),
   // Students don't sign up: school admins add them. A school admin signs up with
   // an invitation code instead (see below).
-  // Never add "admin" here: anyone can register with any role in this list.
+  // Never add "platform_admin" here: anyone can register with any role in this list.
   platform_role: z.enum(["teacher", "parent"], {
     error: "Role must be teacher or parent",
   }),

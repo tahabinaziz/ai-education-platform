@@ -40,7 +40,7 @@ router.get("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.post("/", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -56,7 +56,7 @@ router.post("/", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.put("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 
@@ -75,7 +75,7 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
 
 // Admins only.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 

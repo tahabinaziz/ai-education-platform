@@ -96,7 +96,7 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
 
 // Platform admins only. Also deletes the student's history and links to parents.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "admin") {
+  if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
   }
 

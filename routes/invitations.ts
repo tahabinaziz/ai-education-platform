@@ -45,7 +45,7 @@ router.post("/schools/:id/invitations", async (req: CustomRequest, res: Response
       return res.status(403).json({ error: "No permission" });
     }
     const input = createInvitationSchema.parse(req.body);
-    if (input.role === "school_admin" && req.platform_role !== "admin") {
+    if (input.role === "school_admin" && req.platform_role !== "platform_admin") {
       return res.status(403).json({ error: "Only a platform admin can invite a school admin" });
     }
 
@@ -77,7 +77,7 @@ router.delete("/schools/:id/invitations/:invitation_id", async (req: CustomReque
     if (!invitation) {
       return res.status(404).json({ error: "Invitation not found" });
     }
-    if (invitation.role === "school_admin" && req.platform_role !== "admin") {
+    if (invitation.role === "school_admin" && req.platform_role !== "platform_admin") {
       return res.status(403).json({ error: "No permission" });
     }
     await deleteInvitation(invitation.id);

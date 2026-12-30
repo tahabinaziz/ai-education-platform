@@ -1,12 +1,6 @@
 import { generatePasswordHash, hashPassword } from "../utility/crypt.js";
 import sql from "../db.js";
 
-// "admin" is the old name of "platform_admin". This lets the backend work before and
-// after db/migrate_platform_admin_role.sql has run. Once it has, use platform_role directly
-// and remove 'admin' from canBeMember in members.ts.
-const currentRole = () =>
-  sql`CASE platform_role WHEN 'admin' THEN 'platform_admin' ELSE platform_role END AS platform_role`;
-
 export async function registerUser(name: string, email: string, password: string, platform_role: string) {
   const passwordHash = await hashPassword(password);
 
@@ -20,7 +14,7 @@ export async function registerUser(name: string, email: string, password: string
 }
 export async function getUser(email:string) {
   return await sql`
-    SELECT *, ${currentRole()}
+    SELECT *
     FROM users
     WHERE email = ${email}
   `;
@@ -28,7 +22,7 @@ export async function getUser(email:string) {
 
 export async function getUserById(id: number) {
   const [user] = await sql`
-    SELECT *, ${currentRole()}
+    SELECT *
     FROM users
     WHERE id = ${id}
   `;
@@ -38,7 +32,7 @@ export async function getUserById(id: number) {
 // Every user, without passwords.
 export async function getAllUsers() {
   return await sql`
-    SELECT id, email, full_name, ${currentRole()}, status
+    SELECT id, email, full_name, platform_role, status
     FROM users
     ORDER BY id
   `;

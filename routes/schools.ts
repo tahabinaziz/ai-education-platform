@@ -163,7 +163,7 @@ router.post("/:id/students", async (req: CustomRequest, res: Response) => {
     }
     return res.status(201).json({ enrollment });
   } catch (error) {
-    return sendError(res, error);
+    return sendError(res, error, { duplicate: "This student number is already used in this school" });
   }
 });
 

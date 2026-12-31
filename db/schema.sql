@@ -29,6 +29,7 @@ CREATE TABLE schools (
     timezone VARCHAR(50) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'suspended')),
     curriculum_id INTEGER,                 -- the one curriculum the school teaches; empty until it is chosen
+    last_student_number INTEGER NOT NULL DEFAULT 0,  -- the last number created for a student: 7 is S-007
     created_on TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT schools_curriculum_id_fkey FOREIGN KEY (curriculum_id) REFERENCES curricula (id)  -- no cascade: a curriculum in use cannot be deleted
 );
@@ -199,6 +200,10 @@ CREATE TABLE school_enrollments (
     CONSTRAINT school_enrollments_school_id_fkey FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE CASCADE,
     CONSTRAINT school_enrollments_student_id_fkey FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE
 );
+
+-- Two students now in the same school can't have the same number. S-001 and s-001 are the same.
+CREATE UNIQUE INDEX school_enrollments_student_number_key
+    ON school_enrollments (school_id, lower(student_number)) WHERE ended_on IS NULL;
 
 -- ========== CLASSES ==========
 

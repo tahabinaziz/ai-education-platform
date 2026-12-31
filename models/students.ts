@@ -2,7 +2,8 @@ import type { z } from "zod";
 import sql from "../db.js";
 import type { createStudentSchema, updateStudentSchema } from "../schemas/students.js";
 import type { AuthUser } from "../types/interface.js";
-import { inManagedSchool, placeVisibleTo } from "./access.js";
+import { getManagedSchoolIds, inManagedSchool, placeVisibleTo } from "./access.js";
+import { createStudentNumber } from "./enrollments.js";
 
 type StudentInput = z.infer<typeof updateStudentSchema>;
 
@@ -62,9 +63,10 @@ export async function createStudent(input: z.infer<typeof createStudentSchema>, 
       RETURNING id, full_name, birth_year, grade_id, school_name
     `;
     if (input.school_id) {
+      const number = input.student_number ?? (await createStudentNumber(tx, input.school_id));
       await tx`
         INSERT INTO school_enrollments (school_id, student_id, student_number)
-        VALUES (${input.school_id}, ${student.id}, ${input.student_number ?? null})
+        VALUES (${input.school_id}, ${student.id}, ${number})
       `;
     }
     await tx`
@@ -100,8 +102,9 @@ export async function updateStudent(id: string, input: StudentInput) {
       RETURNING id, full_name, birth_year, grade_id, school_name
     `;
     if (student && input.school_id) {
+      const number = input.student_number ?? (await createStudentNumber(tx, input.school_id));
       await tx`
-        UPDATE school_enrollments SET student_number = ${input.student_number ?? null}
+        UPDATE school_enrollments SET student_number = ${number}
         WHERE school_id = ${input.school_id} AND student_id = ${student.id} AND ended_on IS NULL
       `;
     }
@@ -109,16 +112,20 @@ export async function updateStudent(id: string, input: StudentInput) {
   });
 }
 
-// Also deletes the student's history, codes and links to parents. Returns
-// undefined, and deletes nothing, while the student is in a school or class.
-export async function deleteStudent(id: number) {
-  const [student] = await sql`
-    DELETE FROM students
-    WHERE id = ${id}
-      AND NOT EXISTS (SELECT 1 FROM school_enrollments WHERE student_id = ${id} AND ended_on IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM class_enrollments WHERE student_id = ${id} AND ended_on IS NULL)
-    RETURNING id
+// Is or was the student in a school this user isn't a school admin of?
+export async function hasOtherSchool(id: string, user: AuthUser) {
+  const ownSchools = await getManagedSchoolIds(user);
+  const rows = await sql`
+    SELECT 1 FROM school_enrollments
+    WHERE student_id::text = ${id} AND school_id <> ALL(${ownSchools}::int[])
   `;
+  return rows.length > 0;
+}
+
+// Deletes the student for good, with their schools, classes, consents, codes and
+// links to parents. Returns undefined if the student doesn't exist.
+export async function deleteStudent(id: string) {
+  const [student] = await sql`DELETE FROM students WHERE id::text = ${id} RETURNING id`;
   return student;
 }
 

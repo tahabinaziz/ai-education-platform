@@ -1,3 +1,4 @@
+import type { TransactionSql } from "postgres";
 import sql from "../db.js";
 import type { AuthUser } from "../types/interface.js";
 import { placeVisibleTo } from "./access.js";
@@ -18,6 +19,25 @@ export async function getSchoolStudents(schoolId: number) {
   `;
 }
 
+// The next free number in the school: S-001, S-002 and so on. The update locks the
+// school until the transaction ends, so two students can't get the same number.
+export async function createStudentNumber(tx: TransactionSql, schoolId: number) {
+  while (true) {
+    const [school] = await tx`
+      UPDATE schools SET last_student_number = last_student_number + 1
+      WHERE id = ${schoolId}
+      RETURNING last_student_number
+    `;
+    const number = `S-${String(school.last_student_number).padStart(3, "0")}`;
+    // An admin may have typed this number already.
+    const used = await tx`
+      SELECT 1 FROM school_enrollments
+      WHERE school_id = ${schoolId} AND lower(student_number) = lower(${number})
+    `;
+    if (used.length === 0) return number;
+  }
+}
+
 export async function isInSchool(schoolId: number, studentId: number) {
   const rows = await sql`
     SELECT 1 FROM school_enrollments
@@ -31,9 +51,10 @@ export async function enrollInSchool(schoolId: number, studentId: number, studen
   return await sql.begin(async (tx) => {
     // Lock the student, so two requests at once can't enroll them twice.
     await tx`SELECT 1 FROM students WHERE id = ${studentId} FOR UPDATE`;
+    const number = studentNumber ?? (await createStudentNumber(tx, schoolId));
     const [enrollment] = await tx`
       INSERT INTO school_enrollments (school_id, student_id, student_number)
-      SELECT ${schoolId}::int, ${studentId}::int, ${studentNumber ?? null}
+      SELECT ${schoolId}::int, ${studentId}::int, ${number}
       WHERE NOT EXISTS (
         SELECT 1 FROM school_enrollments
         WHERE school_id = ${schoolId} AND student_id = ${studentId} AND ended_on IS NULL

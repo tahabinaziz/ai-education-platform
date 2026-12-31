@@ -13,7 +13,7 @@ export const studentSchema = z.object({
   school_name: text("School name", 150).optional(),
 });
 
-// With a school_id, the student number in that school is saved too. Left out, it is cleared.
+// With a school_id, the student number in that school is saved too. Left out, one is created.
 export const updateStudentSchema = studentSchema.extend({
   school_id: id("School").optional(),
   student_number: text("Student number", 50).optional(),
@@ -31,7 +31,7 @@ export const createStudentSchema = studentSchema.extend({
 
 export const enrollInSchoolSchema = z.object({
   student_id: id("Student"),
-  // The school's own number for the student.
+  // The school's own number for the student. Left out, one is created.
   student_number: text("Student number", 50).optional(),
 });
 

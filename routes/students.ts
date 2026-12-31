@@ -10,6 +10,7 @@ import {
   getParents,
   getStudentById,
   getStudents,
+  hasOtherSchool,
   isOtherCurriculum,
   removeParent,
   saveClaimCode,
@@ -21,6 +22,8 @@ import { createClaimCode, hashClaimCode } from "../utility/claimCode.js";
 import { sendError } from "../utility/sendError.js";
 
 const router = express.Router();
+
+const duplicate = "This student number is already used in this school";
 
 // routes/api.ts checks the login before every route in this file,
 // so req.user and req.platform_role are always set here.
@@ -88,7 +91,7 @@ router.post("/", async (req: CustomRequest, res: Response) => {
     const student = await createStudent(input, req.user!.id);
     return res.status(201).json({ student });
   } catch (error) {
-    return sendError(res, error);
+    return sendError(res, error, { duplicate });
   }
 });
 
@@ -119,27 +122,28 @@ router.put("/:id", async (req: CustomRequest, res: Response) => {
     }
     return res.json({ student });
   } catch (error) {
-    return sendError(res, error);
+    return sendError(res, error, { duplicate });
   }
 });
 
-// Platform admins only. Also deletes the student's history and links to parents.
+// Platform admins and the admins of the student's school. Deletes the student for good, with their history and links to parents.
+// To only take the student off the school, use DELETE /api/schools/:id/students/:student_id.
 router.delete("/:id", async (req: CustomRequest, res: Response) => {
-  if (req.platform_role !== "platform_admin") {
-    return res.status(403).json({ error: "No permission" });
-  }
-
   try {
-    const student = await getStudentById(String(req.params.id), req.user!);
-    if (!student) {
-      return res.status(404).json({ error: "Student not found" });
+    const id = String(req.params.id);
+    if (!(await managesStudent(req.user!, id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    // One school may not delete another school's history.
+    if (req.platform_role !== "platform_admin" && (await hasOtherSchool(id, req.user!))) {
+      return res.status(400).json({
+        error: "This student is or was also at another school, so only a platform admin can delete them",
+      });
     }
 
-    const deleted = await deleteStudent(student.id);
+    const deleted = await deleteStudent(id);
     if (!deleted) {
-      return res.status(400).json({
-        error: "This student is in a school or class. Remove them from it first",
-      });
+      return res.status(404).json({ error: "Student not found" });
     }
     return res.json({ message: "Student deleted" });
   } catch (error) {

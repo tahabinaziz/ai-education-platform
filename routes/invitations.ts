@@ -20,7 +20,7 @@ const router = express.Router();
 // routes/api.ts checks the login before every route in this file,
 // so req.user and req.platform_role are always set here.
 
-// Platform admins and the school's own admins. Invitations not accepted yet.
+// Platform admins and the school's own admins. Each has the status pending, accepted or expired.
 router.get("/schools/:id/invitations", async (req: CustomRequest, res: Response) => {
   try {
     if (!(await managesSchool(req.user!, req.params.id))) {

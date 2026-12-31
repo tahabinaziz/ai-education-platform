@@ -7,14 +7,39 @@ import { hashPassword } from "../utility/crypt.js";
 
 const wrongCode = "This invitation is wrong, already used, expired or for another email";
 
-// The invitations that haven't been accepted yet. The code itself is never saved or shown.
+function getStatus(acceptedAt: Date | null, expiresAt: Date) {
+  if (acceptedAt) return "accepted";
+  if (expiresAt <= new Date()) return "expired";
+  return "pending";
+}
+
+// All invitations of a school, newest first. The code itself is never saved or shown.
+// The user's name is only joined after they accept, so inviting an email
+// doesn't tell the school whether it already has an account.
 export async function getInvitations(schoolId: number) {
-  return await sql`
-    SELECT id, email, role, student_id, relationship, expires_at, expires_at <= now() AS expired
+  const invitations = await sql`
+    SELECT
+      invitations.id,
+      invitations.email,
+      users.full_name,
+      invitations.role,
+      invitations.student_id,
+      students.full_name AS student_name,
+      invitations.relationship,
+      invitations.created_on,
+      invitations.expires_at,
+      invitations.accepted_at
     FROM invitations
-    WHERE school_id = ${schoolId} AND accepted_at IS NULL
-    ORDER BY id DESC
+    LEFT JOIN students ON students.id = invitations.student_id
+    LEFT JOIN users ON lower(users.email) = invitations.email AND invitations.accepted_at IS NOT NULL
+    WHERE invitations.school_id = ${schoolId}
+    ORDER BY invitations.id DESC
   `;
+
+  return invitations.map((invitation) => ({
+    ...invitation,
+    status: getStatus(invitation.accepted_at, invitation.expires_at),
+  }));
 }
 
 // The code works once, for 7 days. A new invitation replaces an earlier one

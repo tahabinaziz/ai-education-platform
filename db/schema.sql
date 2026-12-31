@@ -9,7 +9,7 @@ CREATE TABLE users (
     password VARCHAR(255) NOT NULL,        -- save the hash, not the real password
     full_name VARCHAR(80) NOT NULL,
     platform_role VARCHAR(30) CHECK (platform_role IN ('platform_admin', 'school_admin', 'parent', 'teacher', 'student')),
-    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'suspended', 'deleted')),
+    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'inactive', 'suspended', 'deleted')),  -- only active users can log in
     profile_pic VARCHAR(255),
     created_on TIMESTAMPTZ NOT NULL DEFAULT now()
 );

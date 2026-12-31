@@ -4,7 +4,7 @@ import sql from "../db.js";
 
 export async function getMembers(schoolId: number) {
   return await sql`
-    SELECT u.id, u.full_name, u.email, m.role, m.started_at
+    SELECT u.id, u.full_name, u.email, u.status, m.role, m.started_at
     FROM school_memberships m JOIN users u ON u.id = m.user_id
     WHERE m.school_id = ${schoolId} AND m.ended_at IS NULL
     ORDER BY m.role, u.full_name, u.id
@@ -28,6 +28,15 @@ export async function getMemberRole(schoolId: string, userId: string) {
     WHERE school_id::text = ${schoolId} AND user_id::text = ${userId} AND ended_at IS NULL
   `;
   return member?.role as string | undefined;
+}
+
+// Does the user currently work at any school other than this one?
+export async function worksElsewhere(schoolId: string, userId: string) {
+  const rows = await sql`
+    SELECT 1 FROM school_memberships
+    WHERE school_id::text <> ${schoolId} AND user_id::text = ${userId} AND ended_at IS NULL
+  `;
+  return rows.length > 0;
 }
 
 // Only active teachers, school admins and platform admins can work at a school.

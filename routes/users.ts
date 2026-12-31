@@ -1,6 +1,7 @@
 import express, { type Response } from "express";
 import { getMySchools } from "../models/members.js";
-import { getAllUsers } from "../models/users.js";
+import { deleteUser, getAllUsers, getUserStatus, updateUser } from "../models/users.js";
+import { updateUserSchema } from "../schemas/users.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
 
@@ -31,6 +32,51 @@ router.get("/users", async (req: CustomRequest, res: Response) => {
   } catch (error) {
     console.error("Error fetching users:", error);
     return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// Admins only. Changes the name and status. The user is logged out at once if it isn't active.
+router.put("/users/:id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "platform_admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+  // So there is always an admin who can log in.
+  if (req.params.id === String(req.user!.id)) {
+    return res.status(400).json({ error: "You can't change your own account" });
+  }
+
+  try {
+    const input = updateUserSchema.parse(req.body);
+    const user = await updateUser(String(req.params.id), input);
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    return res.json({ user });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Admins only. Deletes the account for good, unless the user still has classes or children.
+router.delete("/users/:id", async (req: CustomRequest, res: Response) => {
+  if (req.platform_role !== "platform_admin") {
+    return res.status(403).json({ error: "No permission" });
+  }
+  if (req.params.id === String(req.user!.id)) {
+    return res.status(400).json({ error: "You can't delete your own account" });
+  }
+
+  try {
+    if (!(await getUserStatus(String(req.params.id)))) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    const deleted = await deleteUser(String(req.params.id));
+    if (!deleted) {
+      return res.status(400).json({ error: "This user still has classes, children or consents, so the account can't be deleted" });
+    }
+    return res.json({ message: "User deleted" });
+  } catch (error) {
+    return sendError(res, error);
   }
 });
 

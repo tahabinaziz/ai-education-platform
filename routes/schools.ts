@@ -2,7 +2,7 @@ import express, { type Response } from "express";
 import { canSeeSchool, managesSchool } from "../models/access.js";
 import { getCurriculumById } from "../models/curricula.js";
 import { enrollInSchool, getSchoolStudents, leaveSchool } from "../models/enrollments.js";
-import { addMember, canBeMember, getMemberRole, getMembers, removeMember } from "../models/members.js";
+import { addMember, canBeMember, getMemberRole, getMembers, removeMember, worksElsewhere } from "../models/members.js";
 import {
   createSchool,
   deleteSchool,
@@ -13,8 +13,10 @@ import {
   updateSchool,
 } from "../models/schools.js";
 import { getStudentById } from "../models/students.js";
+import { deleteUser, getUserStatus, updateUser } from "../models/users.js";
 import { addMemberSchema, createSchoolSchema, updateSchoolSchema } from "../schemas/schools.js";
 import { enrollInSchoolSchema } from "../schemas/students.js";
+import { updateUserSchema } from "../schemas/users.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
 
@@ -242,6 +244,67 @@ router.delete("/:id/members/:user_id", async (req: CustomRequest, res: Response)
       return res.status(404).json({ error: "User not found in this school" });
     }
     return res.json({ message: "User removed from the school" });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Why the logged-in user can't change the account in the URL, if there is a reason.
+// School admins only change teachers who work at no other school, because an account is shared by all schools,
+// and never a suspended account, so they can't undo a suspension.
+async function findAccountError(req: CustomRequest) {
+  const schoolId = String(req.params.id);
+  const userId = String(req.params.user_id);
+  if (!(await managesSchool(req.user!, schoolId))) return { status: 403, error: "No permission" };
+  if (userId === String(req.user!.id)) return { status: 400, error: "You can't change your own account" };
+
+  const role = await getMemberRole(schoolId, userId);
+  if (!role) return { status: 404, error: "User not found in this school" };
+  if (req.platform_role === "platform_admin") return;
+
+  if (role !== "teacher") return { status: 403, error: "Only a platform admin can change a school admin" };
+  if (await worksElsewhere(schoolId, userId)) {
+    return {
+      status: 400,
+      error: "This teacher also works at another school, so only a platform admin can change the account",
+    };
+  }
+  if ((await getUserStatus(userId)) === "suspended") {
+    return { status: 403, error: "Only a platform admin can change a suspended account" };
+  }
+}
+
+// Platform admins and the school's own admins. Changes the account's name and status, so it applies to the login.
+router.put("/:id/users/:user_id", async (req: CustomRequest, res: Response) => {
+  try {
+    const problem = await findAccountError(req);
+    if (problem) {
+      return res.status(problem.status).json({ error: problem.error });
+    }
+    const input = updateUserSchema.parse(req.body);
+    const user = await updateUser(String(req.params.user_id), input);
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    return res.json({ user });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Platform admins and the school's own admins. Deletes the account for good, unless the user still has classes or children.
+// To only take the user off the school, use DELETE /:id/members/:user_id.
+router.delete("/:id/users/:user_id", async (req: CustomRequest, res: Response) => {
+  try {
+    const problem = await findAccountError(req);
+    if (problem) {
+      return res.status(problem.status).json({ error: problem.error });
+    }
+    const deleted = await deleteUser(String(req.params.user_id));
+    if (!deleted) {
+      return res.status(400).json({ error: "This user still has classes, children or consents, so the account can't be deleted" });
+    }
+    return res.json({ message: "User deleted" });
   } catch (error) {
     return sendError(res, error);
   }

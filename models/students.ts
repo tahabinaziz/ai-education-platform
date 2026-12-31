@@ -140,14 +140,27 @@ export async function getParents(studentId: number) {
   `;
 }
 
-// The code works once, for 7 days.
+// The code works once, for 7 days. Each student has one row: the first code is
+// inserted, and a new code replaces the old one, which stops working.
 export async function saveClaimCode(studentId: number, codeHash: string) {
-  const [saved] = await sql`
-    INSERT INTO student_claim_codes (student_id, code_hash, expires_at)
-    VALUES (${studentId}, ${codeHash}, now() + interval '7 days')
-    RETURNING expires_at
-  `;
-  return saved;
+  return await sql.begin(async (tx) => {
+    // Lock the student, so two requests at once can't create two codes.
+    await tx`SELECT 1 FROM students WHERE id = ${studentId} FOR UPDATE`;
+    const [updated] = await tx`
+      UPDATE student_claim_codes
+      SET code_hash = ${codeHash}, expires_at = now() + interval '7 days', used_by = NULL
+      WHERE id = (SELECT max(id) FROM student_claim_codes WHERE student_id = ${studentId})
+      RETURNING expires_at
+    `;
+    if (updated) return updated;
+
+    const [created] = await tx`
+      INSERT INTO student_claim_codes (student_id, code_hash, expires_at)
+      VALUES (${studentId}, ${codeHash}, now() + interval '7 days')
+      RETURNING expires_at
+    `;
+    return created;
+  });
 }
 
 // Uses up the code and links the parent to the student. Returns undefined if the

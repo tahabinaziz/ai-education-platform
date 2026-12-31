@@ -1,5 +1,5 @@
 import express, { type Response } from "express";
-import { managesSchool, managesStudent } from "../models/access.js";
+import { getManagedSchoolIds, managesSchool, managesStudent } from "../models/access.js";
 import { gradeExists } from "../models/classes.js";
 import { getStudentPlaces } from "../models/enrollments.js";
 import { findGradeError, getSchoolById } from "../models/schools.js";
@@ -52,14 +52,28 @@ router.get("/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Platform admins, and school admins for their own school. With school_id, the
-// student is also enrolled in that school. School admins must send it.
+// Platform admins, and school admins for their own school. Creates the student,
+// adds them to the school and saves the consent. School admins with one school
+// don't need to send school_id. Without it, a platform admin's student has no school.
 router.post("/", async (req: CustomRequest, res: Response) => {
   try {
-    if (!(await managesSchool(req.user!, req.body?.school_id))) {
+    const ownSchools = await getManagedSchoolIds(req.user!);
+    if (req.platform_role !== "platform_admin" && ownSchools.length === 0) {
       return res.status(403).json({ error: "No permission" });
     }
     const input = createStudentSchema.parse(req.body);
+    if (!input.school_id && req.platform_role !== "platform_admin") {
+      if (ownSchools.length > 1) {
+        return res.status(400).json({ error: "You have more than one school, so send school_id" });
+      }
+      input.school_id = ownSchools[0];
+    }
+    if (!input.school_id && input.student_number) {
+      return res.status(400).json({ error: "A student number needs a school, so send school_id" });
+    }
+    if (input.school_id && !(await managesSchool(req.user!, input.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     if (input.school_id && !(await getSchoolById(String(input.school_id)))) {
       return res.status(404).json({ error: "School not found" });
     }
@@ -71,7 +85,7 @@ router.post("/", async (req: CustomRequest, res: Response) => {
       return res.status(problem.status).json({ error: problem.error });
     }
 
-    const student = await createStudent(input);
+    const student = await createStudent(input, req.user!.id);
     return res.status(201).json({ student });
   } catch (error) {
     return sendError(res, error);

@@ -18,6 +18,16 @@ export async function managesSchool(user: AuthUser, schoolId: unknown) {
   return rows.length > 0;
 }
 
+// The active schools this user is a school admin of.
+export async function getManagedSchoolIds(user: AuthUser): Promise<number[]> {
+  const rows = await sql`
+    SELECT s.id FROM school_memberships m JOIN schools s ON s.id = m.school_id
+    WHERE m.user_id = ${user.id} AND m.role = 'school_admin' AND m.ended_at IS NULL
+      AND s.status = 'active'
+  `;
+  return rows.map((row) => row.id);
+}
+
 // Can this user manage this student? School admins can while the student is in their school.
 export async function managesStudent(user: AuthUser, studentId: string) {
   if (user.platform_role === "platform_admin") return true;

@@ -53,7 +53,8 @@ export async function getStudentById(id: string, user: AuthUser) {
 }
 
 // With a school_id, the student is also enrolled in that school.
-export async function createStudent(input: z.infer<typeof createStudentSchema>) {
+// Creates the student, adds them to the school and saves the consent: all of it or nothing.
+export async function createStudent(input: z.infer<typeof createStudentSchema>, adminId: number) {
   return await sql.begin(async (tx) => {
     const [student] = await tx`
       INSERT INTO students (full_name, birth_year, grade_id, school_name)
@@ -66,6 +67,10 @@ export async function createStudent(input: z.infer<typeof createStudentSchema>) 
         VALUES (${input.school_id}, ${student.id}, ${input.student_number ?? null})
       `;
     }
+    await tx`
+      INSERT INTO consents (student_id, given_by, basis, policy_version)
+      VALUES (${student.id}, ${adminId}, 'school', ${input.policy_version})
+    `;
     return student;
   });
 }

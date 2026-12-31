@@ -14,8 +14,13 @@ export const studentSchema = z.object({
 });
 
 export const createStudentSchema = studentSchema.extend({
+  // A school admin with one school doesn't need to send it.
   school_id: id("School").optional(),
   student_number: text("Student number", 50).optional(),
+  // The admin confirms that there is permission to keep the child's data.
+  consent_confirmed: z.literal(true, { error: "Consent must be confirmed" }),
+  // The version of the privacy policy the permission is for.
+  policy_version: text("Policy version", 20),
 });
 
 export const enrollInSchoolSchema = z.object({

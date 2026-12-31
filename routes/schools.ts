@@ -12,7 +12,7 @@ import {
   hasOtherGrades,
   updateSchool,
 } from "../models/schools.js";
-import { getStudentById } from "../models/students.js";
+import { getSchoolParents, getStudentById } from "../models/students.js";
 import { deleteUser, getUserStatus, updateUser } from "../models/users.js";
 import { addMemberSchema, createSchoolSchema, updateSchoolSchema } from "../schemas/schools.js";
 import { enrollInSchoolSchema } from "../schemas/students.js";
@@ -178,6 +178,23 @@ router.delete("/:id/students/:student_id", async (req: CustomRequest, res: Respo
       return res.status(404).json({ error: "Student not found in this school" });
     }
     return res.json({ message: "Student removed from the school" });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Platform admins and the school's own admins. The parents of the school's current students.
+router.get("/:id/parents", async (req: CustomRequest, res: Response) => {
+  try {
+    if (!(await managesSchool(req.user!, req.params.id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    const school = await getSchoolById(String(req.params.id));
+    if (!school) {
+      return res.status(404).json({ error: "School not found" });
+    }
+    const parents = await getSchoolParents(school.id);
+    return res.json({ parents });
   } catch (error) {
     return sendError(res, error);
   }

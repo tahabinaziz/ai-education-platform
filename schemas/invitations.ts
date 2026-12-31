@@ -25,4 +25,9 @@ export const createInvitationSchema = z.discriminatedUnion(
   { error: "Role must be school_admin, teacher or parent" },
 );
 
+// The same, with the school in the body. A school admin with one school doesn't need to send it.
+export const createSchoolInvitationSchema = createInvitationSchema.and(
+  z.object({ school_id: id("School").optional() }),
+);
+
 export const acceptInvitationSchema = z.object({ code: text("Code", 30) });

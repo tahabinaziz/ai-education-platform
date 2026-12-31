@@ -140,6 +140,21 @@ export async function getParents(studentId: number) {
   `;
 }
 
+// The parents of the students now in the school. A parent with two children there is listed twice.
+export async function getSchoolParents(schoolId: number) {
+  return await sql`
+    SELECT l.id, u.id AS user_id, u.full_name, u.email, l.relationship, s.id AS student_id, s.full_name AS student_name
+    FROM guardian_links l
+    JOIN users u ON u.id = l.parent_user_id
+    JOIN students s ON s.id = l.student_id
+    WHERE EXISTS (
+      SELECT 1 FROM school_enrollments e
+      WHERE e.student_id = s.id AND e.school_id = ${schoolId} AND e.ended_on IS NULL
+    )
+    ORDER BY u.full_name, s.full_name, l.id
+  `;
+}
+
 // The code works once, for 7 days. Each student has one row: the first code is
 // inserted, and a new code replaces the old one, which stops working.
 export async function saveClaimCode(studentId: number, codeHash: string) {

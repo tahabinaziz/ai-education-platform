@@ -14,9 +14,10 @@ import {
   isOtherCurriculum,
   removeParent,
   saveClaimCode,
+  updateParent,
   updateStudent,
 } from "../models/students.js";
-import { claimSchema, createStudentSchema, updateStudentSchema } from "../schemas/students.js";
+import { claimSchema, createStudentSchema, updateParentSchema, updateStudentSchema } from "../schemas/students.js";
 import type { CustomRequest } from "../types/interface.js";
 import { createClaimCode, hashClaimCode } from "../utility/claimCode.js";
 import { sendError } from "../utility/sendError.js";
@@ -187,6 +188,23 @@ router.post("/claim", async (req: CustomRequest, res: Response) => {
     return res.status(201).json({ student });
   } catch (error) {
     return sendError(res, error, { duplicate: "You are already linked to this child" });
+  }
+});
+
+// Platform admins and the admins of the student's school. Changes how the parent is related to this student.
+router.put("/:id/parents/:user_id", async (req: CustomRequest, res: Response) => {
+  try {
+    if (!(await managesStudent(req.user!, String(req.params.id)))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    const { relationship } = updateParentSchema.parse(req.body);
+    const parent = await updateParent(String(req.params.id), String(req.params.user_id), relationship);
+    if (!parent) {
+      return res.status(404).json({ error: "This parent isn't linked to the student" });
+    }
+    return res.json({ parent });
+  } catch (error) {
+    return sendError(res, error);
   }
 });
 

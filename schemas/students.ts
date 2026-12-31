@@ -43,3 +43,5 @@ export const claimSchema = z.object({
     error: "Relationship must be mother, father or guardian",
   }),
 });
+
+export const updateParentSchema = claimSchema.pick({ relationship: true });

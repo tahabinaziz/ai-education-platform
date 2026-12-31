@@ -200,6 +200,16 @@ export async function claimStudent(parentId: number, codeHash: string, relations
 }
 
 // Returns undefined if this parent isn't linked to the student.
+export async function updateParent(studentId: string, parentId: string, relationship: string) {
+  const [parent] = await sql`
+    UPDATE guardian_links SET relationship = ${relationship}
+    WHERE student_id::text = ${studentId} AND parent_user_id::text = ${parentId}
+    RETURNING id, parent_user_id AS user_id, student_id, relationship
+  `;
+  return parent;
+}
+
+// Returns undefined if this parent isn't linked to the student.
 export async function removeParent(studentId: string, parentId: string) {
   const [removed] = await sql`
     DELETE FROM guardian_links

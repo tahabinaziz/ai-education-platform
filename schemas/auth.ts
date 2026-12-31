@@ -8,7 +8,7 @@ const email = z
   .max(255, "Email must be at most 255 characters")
   .pipe(z.email("A valid email is required"));
 
-const newPassword = z
+export const newPassword = z
   .string("Password is required")
   .min(8, "Password must be at least 8 characters")
   // bcrypt ignores everything after 72 bytes.

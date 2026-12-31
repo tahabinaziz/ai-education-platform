@@ -35,7 +35,7 @@ router.get("/users", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Changes the name and status. The user is logged out at once if it isn't active.
+// Admins only. Changes the name, status and password. The user is logged out at once if it isn't active.
 router.put("/users/:id", async (req: CustomRequest, res: Response) => {
   if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });

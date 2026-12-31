@@ -274,7 +274,7 @@ async function findAccountError(req: CustomRequest) {
   }
 }
 
-// Platform admins and the school's own admins. Changes the account's name and status, so it applies to the login.
+// Platform admins and the school's own admins. Changes the account's name, status and password, so it applies to the login.
 router.put("/:id/users/:user_id", async (req: CustomRequest, res: Response) => {
   try {
     const problem = await findAccountError(req);

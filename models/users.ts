@@ -31,12 +31,19 @@ export async function getUserById(id: number) {
   return user;
 }
 
-// Every user, without passwords.
+// Every user, without passwords, and the schools they work at now.
 export async function getAllUsers() {
   return await sql`
-    SELECT id, email, full_name, platform_role, status
-    FROM users
-    ORDER BY id
+    SELECT u.id, u.email, u.full_name, u.platform_role, u.status,
+      COALESCE(
+        json_agg(json_build_object('id', s.id, 'name', s.name) ORDER BY s.name) FILTER (WHERE s.id IS NOT NULL),
+        '[]'
+      ) AS schools
+    FROM users u
+    LEFT JOIN school_memberships m ON m.user_id = u.id AND m.ended_at IS NULL
+    LEFT JOIN schools s ON s.id = m.school_id
+    GROUP BY u.id
+    ORDER BY u.id
   `;
 }
 
@@ -50,9 +57,12 @@ export async function getUserStatus(id: string) {
 
 // Returns undefined if the user doesn't exist.
 export async function updateUser(id: string, input: z.infer<typeof updateUserSchema>) {
+  const passwordHash = input.password ? await hashPassword(input.password) : null;
   const [user] = await sql`
     UPDATE users
-    SET status = ${input.status}, full_name = COALESCE(${input.full_name ?? null}, full_name)
+    SET status = ${input.status},
+      full_name = COALESCE(${input.full_name ?? null}, full_name),
+      password = COALESCE(${passwordHash}, password)
     WHERE id::text = ${id}
     RETURNING id, email, full_name, platform_role, status
   `;

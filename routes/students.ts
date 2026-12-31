@@ -15,7 +15,7 @@ import {
   saveClaimCode,
   updateStudent,
 } from "../models/students.js";
-import { claimSchema, createStudentSchema, studentSchema } from "../schemas/students.js";
+import { claimSchema, createStudentSchema, updateStudentSchema } from "../schemas/students.js";
 import type { CustomRequest } from "../types/interface.js";
 import { createClaimCode, hashClaimCode } from "../utility/claimCode.js";
 import { sendError } from "../utility/sendError.js";
@@ -92,13 +92,20 @@ router.post("/", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Platform admins and the admins of the student's school.
+// Platform admins and the admins of the student's school. The student number
+// belongs to a school, so it is only saved with that school's id.
 router.put("/:id", async (req: CustomRequest, res: Response) => {
   try {
     if (!(await managesStudent(req.user!, String(req.params.id)))) {
       return res.status(403).json({ error: "No permission" });
     }
-    const input = studentSchema.parse(req.body);
+    const input = updateStudentSchema.parse(req.body);
+    if (!input.school_id && input.student_number) {
+      return res.status(400).json({ error: "A student number needs a school, so send school_id" });
+    }
+    if (input.school_id && !(await managesSchool(req.user!, input.school_id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
     if (!(await gradeExists(input.grade_id))) {
       return res.status(404).json({ error: "Grade not found" });
     }

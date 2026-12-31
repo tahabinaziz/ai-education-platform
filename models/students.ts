@@ -1,10 +1,10 @@
 import type { z } from "zod";
 import sql from "../db.js";
-import type { createStudentSchema, studentSchema } from "../schemas/students.js";
+import type { createStudentSchema, updateStudentSchema } from "../schemas/students.js";
 import type { AuthUser } from "../types/interface.js";
 import { inManagedSchool, placeVisibleTo } from "./access.js";
 
-type StudentInput = z.infer<typeof studentSchema>;
+type StudentInput = z.infer<typeof updateStudentSchema>;
 
 // PRIVACY: which students (s) a user may see. Platform admins see all of them,
 // school admins those now in their school, teachers those now in their classes,
@@ -86,18 +86,27 @@ export async function isOtherCurriculum(studentId: string, gradeId: number) {
   return rows.length > 0;
 }
 
+// With a school_id, also saves the student number in that school.
 // Returns undefined if the student doesn't exist.
 export async function updateStudent(id: string, input: StudentInput) {
-  const [student] = await sql`
-    UPDATE students SET
-      full_name = ${input.full_name},
-      birth_year = ${input.birth_year ?? null},
-      grade_id = ${input.grade_id},
-      school_name = ${input.school_name ?? null}
-    WHERE id::text = ${id}
-    RETURNING id, full_name, birth_year, grade_id, school_name
-  `;
-  return student;
+  return await sql.begin(async (tx) => {
+    const [student] = await tx`
+      UPDATE students SET
+        full_name = ${input.full_name},
+        birth_year = ${input.birth_year ?? null},
+        grade_id = ${input.grade_id},
+        school_name = ${input.school_name ?? null}
+      WHERE id::text = ${id}
+      RETURNING id, full_name, birth_year, grade_id, school_name
+    `;
+    if (student && input.school_id) {
+      await tx`
+        UPDATE school_enrollments SET student_number = ${input.student_number ?? null}
+        WHERE school_id = ${input.school_id} AND student_id = ${student.id} AND ended_on IS NULL
+      `;
+    }
+    return student;
+  });
 }
 
 // Also deletes the student's history, codes and links to parents. Returns

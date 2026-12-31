@@ -8,7 +8,8 @@ import { placeVisibleTo } from "./access.js";
 
 export async function getSchoolStudents(schoolId: number) {
   return await sql`
-    SELECT s.id, s.full_name, g.name AS grade_name, e.student_number, e.started_on::text
+    SELECT s.id, s.full_name, s.birth_year, s.grade_id, g.name AS grade_name, s.school_name,
+      e.student_number, e.started_on::text
     FROM school_enrollments e
     JOIN students s ON s.id = e.student_id
     JOIN grades g ON g.id = s.grade_id

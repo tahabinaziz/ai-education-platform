@@ -13,6 +13,12 @@ export const studentSchema = z.object({
   school_name: text("School name", 150).optional(),
 });
 
+// With a school_id, the student number in that school is saved too. Left out, it is cleared.
+export const updateStudentSchema = studentSchema.extend({
+  school_id: id("School").optional(),
+  student_number: text("Student number", 50).optional(),
+});
+
 export const createStudentSchema = studentSchema.extend({
   // A school admin with one school doesn't need to send it.
   school_id: id("School").optional(),

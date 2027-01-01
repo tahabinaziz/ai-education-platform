@@ -57,7 +57,7 @@ router.put("/users/:id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Admins only. Deletes the account for good, unless the user still has classes or children.
+// Admins only. Deletes the account for good, unless the user still has classes or consents. A parent's children stay.
 router.delete("/users/:id", async (req: CustomRequest, res: Response) => {
   if (req.platform_role !== "platform_admin") {
     return res.status(403).json({ error: "No permission" });
@@ -72,7 +72,7 @@ router.delete("/users/:id", async (req: CustomRequest, res: Response) => {
     }
     const deleted = await deleteUser(String(req.params.id));
     if (!deleted) {
-      return res.status(400).json({ error: "This user still has classes, children or consents, so the account can't be deleted" });
+      return res.status(400).json({ error: "This user still has classes or consents, so the account can't be deleted" });
     }
     return res.json({ message: "User deleted" });
   } catch (error) {

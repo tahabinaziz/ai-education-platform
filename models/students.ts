@@ -156,6 +156,24 @@ export async function getSchoolParents(schoolId: number) {
   `;
 }
 
+// Does the parent have a child who is now in this school?
+export async function isSchoolParent(schoolId: string, userId: string) {
+  const rows = await sql`
+    SELECT 1 FROM guardian_links l JOIN school_enrollments e ON e.student_id = l.student_id
+    WHERE l.parent_user_id::text = ${userId} AND e.school_id::text = ${schoolId} AND e.ended_on IS NULL
+  `;
+  return rows.length > 0;
+}
+
+// Does the parent have a child who is now in any school other than this one?
+export async function hasChildElsewhere(schoolId: string, userId: string) {
+  const rows = await sql`
+    SELECT 1 FROM guardian_links l JOIN school_enrollments e ON e.student_id = l.student_id
+    WHERE l.parent_user_id::text = ${userId} AND e.school_id::text <> ${schoolId} AND e.ended_on IS NULL
+  `;
+  return rows.length > 0;
+}
+
 // The code works once, for 7 days. Each student has one row: the first code is
 // inserted, and a new code replaces the old one, which stops working.
 export async function saveClaimCode(studentId: number, codeHash: string) {

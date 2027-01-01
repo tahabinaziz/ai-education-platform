@@ -74,14 +74,13 @@ export async function updateUser(id: string, input: z.infer<typeof updateUserSch
   return user;
 }
 
-// Also deletes the user's school memberships. Returns undefined, and deletes nothing,
-// if the user still has classes, children or consents.
+// Also deletes the user's school memberships and links to children. The children stay.
+// Returns undefined, and deletes nothing, if the user still has classes or consents.
 export async function deleteUser(id: string) {
   const [user] = await sql`
     DELETE FROM users
     WHERE id::text = ${id}
       AND NOT EXISTS (SELECT 1 FROM class_teachers WHERE user_id = users.id)
-      AND NOT EXISTS (SELECT 1 FROM guardian_links WHERE parent_user_id = users.id)
       AND NOT EXISTS (SELECT 1 FROM consents WHERE given_by = users.id)
     RETURNING id
   `;

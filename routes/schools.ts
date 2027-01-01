@@ -12,7 +12,7 @@ import {
   hasOtherGrades,
   updateSchool,
 } from "../models/schools.js";
-import { getSchoolParents, getStudentById } from "../models/students.js";
+import { getSchoolParents, getStudentById, hasChildElsewhere, isSchoolParent } from "../models/students.js";
 import { deleteUser, getUserStatus, updateUser } from "../models/users.js";
 import { addMemberSchema, createSchoolSchema, updateSchoolSchema } from "../schemas/schools.js";
 import { enrollInSchoolSchema } from "../schemas/students.js";
@@ -267,19 +267,25 @@ router.delete("/:id/members/:user_id", async (req: CustomRequest, res: Response)
 });
 
 // Why the logged-in user can't change the account in the URL, if there is a reason.
-// School admins only change teachers who work at no other school, because an account is shared by all schools,
-// and never a suspended account, so they can't undo a suspension.
+// School admins only change teachers who work at no other school and parents with no child at another school,
+// because an account is shared by all schools, and never a suspended account, so they can't undo a suspension.
 async function findAccountError(req: CustomRequest) {
   const schoolId = String(req.params.id);
   const userId = String(req.params.user_id);
   if (!(await managesSchool(req.user!, schoolId))) return { status: 403, error: "No permission" };
   if (userId === String(req.user!.id)) return { status: 400, error: "You can't change your own account" };
 
-  const role = await getMemberRole(schoolId, userId);
+  const role = (await getMemberRole(schoolId, userId)) ?? ((await isSchoolParent(schoolId, userId)) ? "parent" : undefined);
   if (!role) return { status: 404, error: "User not found in this school" };
   if (req.platform_role === "platform_admin") return;
 
-  if (role !== "teacher") return { status: 403, error: "Only a platform admin can change a school admin" };
+  if (role === "school_admin") return { status: 403, error: "Only a platform admin can change a school admin" };
+  if (role === "parent" && (await hasChildElsewhere(schoolId, userId))) {
+    return {
+      status: 400,
+      error: "This parent also has a child at another school, so only a platform admin can change the account",
+    };
+  }
   if (await worksElsewhere(schoolId, userId)) {
     return {
       status: 400,
@@ -309,7 +315,7 @@ router.put("/:id/users/:user_id", async (req: CustomRequest, res: Response) => {
   }
 });
 
-// Platform admins and the school's own admins. Deletes the account for good, unless the user still has classes or children.
+// Platform admins and the school's own admins. Deletes the account for good, unless the user still has classes or consents. A parent's children stay.
 // To only take the user off the school, use DELETE /:id/members/:user_id.
 router.delete("/:id/users/:user_id", async (req: CustomRequest, res: Response) => {
   try {
@@ -319,7 +325,7 @@ router.delete("/:id/users/:user_id", async (req: CustomRequest, res: Response) =
     }
     const deleted = await deleteUser(String(req.params.user_id));
     if (!deleted) {
-      return res.status(400).json({ error: "This user still has classes, children or consents, so the account can't be deleted" });
+      return res.status(400).json({ error: "This user still has classes or consents, so the account can't be deleted" });
     }
     return res.json({ message: "User deleted" });
   } catch (error) {

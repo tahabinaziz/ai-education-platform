@@ -93,8 +93,12 @@ export async function leaveSchool(schoolId: string, studentId: string) {
 
 export async function getClassStudents(classId: number) {
   return await sql`
-    SELECT s.id, s.full_name, e.started_on::text
-    FROM class_enrollments e JOIN students s ON s.id = e.student_id
+    SELECT s.id, s.full_name, se.student_number, e.started_on::text
+    FROM class_enrollments e
+    JOIN students s ON s.id = e.student_id
+    JOIN classes c ON c.id = e.class_id
+    LEFT JOIN school_enrollments se
+      ON se.student_id = s.id AND se.school_id = c.school_id AND se.ended_on IS NULL
     WHERE e.class_id = ${classId} AND e.ended_on IS NULL
     ORDER BY s.full_name, s.id
   `;

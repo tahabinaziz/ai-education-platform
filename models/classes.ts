@@ -5,7 +5,7 @@ import { schoolVisibleTo } from "./access.js";
 // The filters come from the URL, so they are compared as text: they may not be numbers.
 export async function getClasses(
   user: AuthUser,
-  filters: { school_id?: string; academic_year_id?: string },
+  filters: { school_id?: string; academic_year_id?: string; teacher_id?: string },
 ) {
   return await sql`
     SELECT c.id, c.school_id, c.academic_year_id, c.grade_id, c.name,
@@ -26,6 +26,7 @@ export async function getClasses(
     WHERE ${schoolVisibleTo(user)}
       ${filters.school_id ? sql`AND c.school_id::text = ${filters.school_id}` : sql``}
       ${filters.academic_year_id ? sql`AND c.academic_year_id::text = ${filters.academic_year_id}` : sql``}
+      ${filters.teacher_id ? sql`AND EXISTS (SELECT 1 FROM class_teachers t WHERE t.class_id = c.id AND t.user_id::text = ${filters.teacher_id})` : sql``}
     ORDER BY s.name, y.starts_on DESC, g.sort_order, c.name
   `;
 }

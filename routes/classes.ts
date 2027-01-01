@@ -48,13 +48,14 @@ const router = express.Router();
 
 const duplicate = "This academic year already has a class with this grade and name";
 
-// The classes of the user's own schools. Filter with ?school_id=1 or ?academic_year_id=1.
+// The classes of the user's own schools. Filter with ?school_id=1, ?academic_year_id=1 or ?teacher_id=1.
 router.get("/", async (req: CustomRequest, res: Response) => {
   try {
-    const { school_id, academic_year_id } = req.query;
+    const { school_id, academic_year_id, teacher_id } = req.query;
     const classes = await getClasses(req.user!, {
       school_id: school_id === undefined ? undefined : String(school_id),
       academic_year_id: academic_year_id === undefined ? undefined : String(academic_year_id),
+      teacher_id: teacher_id === undefined ? undefined : String(teacher_id),
     });
     return res.json({ classes });
   } catch (error) {

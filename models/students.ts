@@ -143,7 +143,8 @@ export async function getParents(studentId: number) {
 // The parents of the students now in the school. A parent with two children there is listed twice.
 export async function getSchoolParents(schoolId: number) {
   return await sql`
-    SELECT l.id, u.id AS user_id, u.full_name, u.email, l.relationship, s.id AS student_id, s.full_name AS student_name
+    SELECT l.id, u.id AS user_id, u.full_name, u.email, u.status, l.relationship, l.created_on,
+      s.id AS student_id, s.full_name AS student_name
     FROM guardian_links l
     JOIN users u ON u.id = l.parent_user_id
     JOIN students s ON s.id = l.student_id

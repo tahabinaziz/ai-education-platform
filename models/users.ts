@@ -31,18 +31,23 @@ export async function getUserById(id: number) {
   return user;
 }
 
-// Every user, without passwords, and the schools they work at now.
+// Every user, without passwords, and the schools they belong to now: where they
+// work or, for parents, where their children are students.
 export async function getAllUsers() {
   return await sql`
     SELECT u.id, u.email, u.full_name, u.platform_role, u.status,
-      COALESCE(
-        json_agg(json_build_object('id', s.id, 'name', s.name) ORDER BY s.name) FILTER (WHERE s.id IS NOT NULL),
-        '[]'
-      ) AS schools
+      COALESCE((
+        SELECT json_agg(json_build_object('id', s.id, 'name', s.name) ORDER BY s.name)
+        FROM schools s
+        WHERE EXISTS (
+          SELECT 1 FROM school_memberships m
+          WHERE m.school_id = s.id AND m.user_id = u.id AND m.ended_at IS NULL
+        ) OR EXISTS (
+          SELECT 1 FROM school_enrollments e JOIN guardian_links l ON l.student_id = e.student_id
+          WHERE e.school_id = s.id AND l.parent_user_id = u.id AND e.ended_on IS NULL
+        )
+      ), '[]') AS schools
     FROM users u
-    LEFT JOIN school_memberships m ON m.user_id = u.id AND m.ended_at IS NULL
-    LEFT JOIN schools s ON s.id = m.school_id
-    GROUP BY u.id
     ORDER BY u.id
   `;
 }

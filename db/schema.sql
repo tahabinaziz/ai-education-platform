@@ -53,10 +53,12 @@ CREATE TABLE invitations (
     token_hash VARCHAR(255) NOT NULL UNIQUE,
     expires_at TIMESTAMPTZ NOT NULL,
     created_on TIMESTAMPTZ NOT NULL DEFAULT now(),
-    student_id INTEGER,                    -- the child; only for a parent
+    student_id INTEGER,                    -- the child; only for a parent, and empty if the school assigns the children later
     relationship VARCHAR(20) CHECK (relationship IN ('mother', 'father', 'guardian')),
     accepted_at TIMESTAMPTZ,               -- empty until the invitation is accepted
-    CONSTRAINT invitations_parent_check CHECK ((role = 'parent') = (student_id IS NOT NULL AND relationship IS NOT NULL)),
+    accepted_by INTEGER,                   -- the user who accepted it; this is how a parent without children belongs to a school
+    CONSTRAINT invitations_parent_check CHECK ((student_id IS NULL) = (relationship IS NULL) AND (role = 'parent' OR student_id IS NULL)),
+    CONSTRAINT invitations_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES users (id) ON DELETE SET NULL,
     CONSTRAINT invitations_school_id_fkey FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE CASCADE
 );
 

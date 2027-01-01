@@ -1,7 +1,7 @@
 import express, { type Response } from "express";
 import { canSeeSchool, managesSchool } from "../models/access.js";
 import { getCurriculumById } from "../models/curricula.js";
-import { enrollInSchool, getSchoolStudents, leaveSchool } from "../models/enrollments.js";
+import { enrollInSchool, getSchoolStudents, isInSchool, leaveSchool } from "../models/enrollments.js";
 import { addMember, canBeMember, getMemberRole, getMembers, removeMember, worksElsewhere } from "../models/members.js";
 import {
   createSchool,
@@ -12,10 +12,17 @@ import {
   hasOtherGrades,
   updateSchool,
 } from "../models/schools.js";
-import { getSchoolParents, getStudentById, hasChildElsewhere, isSchoolParent } from "../models/students.js";
+import {
+  assignChild,
+  getSchoolParents,
+  getStudentById,
+  isParentElsewhere,
+  isSchoolParent,
+  leaveSchoolAsParent,
+} from "../models/students.js";
 import { deleteUser, getUserStatus, updateUser } from "../models/users.js";
 import { addMemberSchema, createSchoolSchema, updateSchoolSchema } from "../schemas/schools.js";
-import { enrollInSchoolSchema } from "../schemas/students.js";
+import { assignChildSchema, enrollInSchoolSchema } from "../schemas/students.js";
 import { updateUserSchema } from "../schemas/users.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
@@ -183,7 +190,7 @@ router.delete("/:id/students/:student_id", async (req: CustomRequest, res: Respo
   }
 });
 
-// Platform admins and the school's own admins. The parents of the school's current students.
+// Platform admins and the school's own admins. The parents of the school's current students, and those who joined without a child.
 router.get("/:id/parents", async (req: CustomRequest, res: Response) => {
   try {
     if (!(await managesSchool(req.user!, req.params.id))) {
@@ -195,6 +202,45 @@ router.get("/:id/parents", async (req: CustomRequest, res: Response) => {
     }
     const parents = await getSchoolParents(school.id);
     return res.json({ parents });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// Platform admins and the school's own admins. Links one of the school's students to a parent who
+// already belongs to the school, so a school can't link a child to just any account.
+router.post("/:id/parents/:user_id/children", async (req: CustomRequest, res: Response) => {
+  try {
+    const schoolId = String(req.params.id);
+    const userId = String(req.params.user_id);
+    if (!(await managesSchool(req.user!, schoolId))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    const { student_id, relationship } = assignChildSchema.parse(req.body);
+    if (!(await isSchoolParent(schoolId, userId))) {
+      return res.status(404).json({ error: "Parent not found in this school" });
+    }
+    if (!(await isInSchool(Number(schoolId), student_id))) {
+      return res.status(404).json({ error: "Student not found in this school" });
+    }
+    const parent = await assignChild(userId, student_id, relationship);
+    return res.status(201).json({ parent });
+  } catch (error) {
+    return sendError(res, error, { duplicate: "This child is already linked to this parent" });
+  }
+});
+
+// Platform admins and the school's own admins. Takes a parent without children off the school. Their account stays.
+router.delete("/:id/parents/:user_id", async (req: CustomRequest, res: Response) => {
+  try {
+    if (!(await managesSchool(req.user!, req.params.id))) {
+      return res.status(403).json({ error: "No permission" });
+    }
+    const left = await leaveSchoolAsParent(String(req.params.id), String(req.params.user_id));
+    if (!left) {
+      return res.status(400).json({ error: "This parent isn't in the school, or still has a child there" });
+    }
+    return res.json({ message: "Parent removed from the school" });
   } catch (error) {
     return sendError(res, error);
   }
@@ -267,7 +313,7 @@ router.delete("/:id/members/:user_id", async (req: CustomRequest, res: Response)
 });
 
 // Why the logged-in user can't change the account in the URL, if there is a reason.
-// School admins only change teachers who work at no other school and parents with no child at another school,
+// School admins only change teachers who work at no other school and parents who belong to no other school,
 // because an account is shared by all schools, and never a suspended account, so they can't undo a suspension.
 async function findAccountError(req: CustomRequest) {
   const schoolId = String(req.params.id);
@@ -280,10 +326,10 @@ async function findAccountError(req: CustomRequest) {
   if (req.platform_role === "platform_admin") return;
 
   if (role === "school_admin") return { status: 403, error: "Only a platform admin can change a school admin" };
-  if (role === "parent" && (await hasChildElsewhere(schoolId, userId))) {
+  if (role === "parent" && (await isParentElsewhere(schoolId, userId))) {
     return {
       status: 400,
-      error: "This parent also has a child at another school, so only a platform admin can change the account",
+      error: "This parent also belongs to another school, so only a platform admin can change the account",
     };
   }
   if (await worksElsewhere(schoolId, userId)) {

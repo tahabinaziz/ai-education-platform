@@ -45,3 +45,5 @@ export const claimSchema = z.object({
 });
 
 export const updateParentSchema = claimSchema.pick({ relationship: true });
+
+export const assignChildSchema = updateParentSchema.extend({ student_id: id("Student") });

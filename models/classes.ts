@@ -9,7 +9,16 @@ export async function getClasses(
 ) {
   return await sql`
     SELECT c.id, c.school_id, c.academic_year_id, c.grade_id, c.name,
-      s.name AS school_name, y.name AS academic_year_name, g.name AS grade_name
+      s.name AS school_name, y.name AS academic_year_name, g.name AS grade_name,
+      (
+        SELECT string_agg(u.full_name, ', ' ORDER BY u.full_name)
+        FROM class_teachers t JOIN users u ON u.id = t.user_id
+        WHERE t.class_id = c.id
+      ) AS teacher_names,
+      (
+        SELECT count(*)::int FROM class_enrollments e
+        WHERE e.class_id = c.id AND e.ended_on IS NULL
+      ) AS student_count
     FROM classes c
     JOIN schools s ON s.id = c.school_id
     JOIN academic_years y ON y.id = c.academic_year_id

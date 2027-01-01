@@ -3,6 +3,7 @@ import type { z } from "zod";
 import sql from "../db.js";
 import type { createInvitationSchema } from "../schemas/invitations.js";
 import type { AuthUser } from "../types/interface.js";
+import { getLinkedParent } from "./students.js";
 import { hashPassword } from "../utility/crypt.js";
 
 const wrongCode = "This invitation is wrong, already used, expired or for another email";
@@ -151,12 +152,13 @@ async function joinSchool(tx: TransactionSql, user: AuthUser, codeHash: string) 
       WHERE school_id = ${school_id} AND student_id = ${student_id} AND ended_on IS NULL
     `;
     if (!enrolled) throw new InvitationError("This child is no longer in the school");
-    const linked = await tx`
+    const linkedId = await getLinkedParent(tx, student_id);
+    if (linkedId === user.id) throw new InvitationError("You are already linked to this child");
+    if (linkedId) throw new InvitationError("This child is already linked to another parent. Please ask the school");
+    await tx`
       INSERT INTO guardian_links (parent_user_id, student_id, relationship)
       VALUES (${user.id}, ${student_id}, ${relationship})
-      ON CONFLICT DO NOTHING RETURNING id
     `;
-    if (linked.length === 0) throw new InvitationError("You are already linked to this child");
   } else {
     // Lock the user, so two invitations at once can't add them twice.
     await tx`SELECT 1 FROM users WHERE id = ${user.id} FOR UPDATE`;

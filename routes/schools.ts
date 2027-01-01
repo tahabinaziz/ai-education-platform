@@ -208,7 +208,7 @@ router.get("/:id/parents", async (req: CustomRequest, res: Response) => {
 });
 
 // Platform admins and the school's own admins. Links one of the school's students to a parent who
-// already belongs to the school, so a school can't link a child to just any account.
+// already belongs to the school, so a school can't link a child to just any account. A child has one parent.
 router.post("/:id/parents/:user_id/children", async (req: CustomRequest, res: Response) => {
   try {
     const schoolId = String(req.params.id);
@@ -224,9 +224,12 @@ router.post("/:id/parents/:user_id/children", async (req: CustomRequest, res: Re
       return res.status(404).json({ error: "Student not found in this school" });
     }
     const parent = await assignChild(userId, student_id, relationship);
+    if (!parent) {
+      return res.status(400).json({ error: "This student already has a parent. Remove the child from that parent first" });
+    }
     return res.status(201).json({ parent });
   } catch (error) {
-    return sendError(res, error, { duplicate: "This child is already linked to this parent" });
+    return sendError(res, error);
   }
 });
 

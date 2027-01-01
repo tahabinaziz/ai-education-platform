@@ -1,3 +1,4 @@
+import type { TransactionSql } from "postgres";
 import type { z } from "zod";
 import sql from "../db.js";
 import type { createStudentSchema, updateStudentSchema } from "../schemas/students.js";
@@ -198,13 +199,31 @@ export async function hasParentEmail(schoolId: number, email: string) {
   return parents.some((parent) => parent.email.toLowerCase() === email);
 }
 
+// A child can have only one parent account. Returns the id of the parent linked to the
+// student, or undefined. Locks the student until the transaction ends, so two parents
+// at once can't both be linked.
+export async function getLinkedParent(tx: TransactionSql, studentId: number): Promise<number | undefined> {
+  await tx`SELECT 1 FROM students WHERE id = ${studentId} FOR UPDATE`;
+  const [link] = await tx`SELECT parent_user_id FROM guardian_links WHERE student_id = ${studentId} LIMIT 1`;
+  return link?.parent_user_id;
+}
+
+export async function hasParent(studentId: number) {
+  const rows = await sql`SELECT 1 FROM guardian_links WHERE student_id = ${studentId}`;
+  return rows.length > 0;
+}
+
+// Returns undefined if the child already has a parent.
 export async function assignChild(parentId: string, studentId: number, relationship: string) {
-  const [parent] = await sql`
-    INSERT INTO guardian_links (parent_user_id, student_id, relationship)
-    VALUES (${parentId}, ${studentId}, ${relationship})
-    RETURNING id, parent_user_id AS user_id, student_id, relationship
-  `;
-  return parent;
+  return await sql.begin(async (tx) => {
+    if (await getLinkedParent(tx, studentId)) return undefined;
+    const [parent] = await tx`
+      INSERT INTO guardian_links (parent_user_id, student_id, relationship)
+      VALUES (${parentId}, ${studentId}, ${relationship})
+      RETURNING id, parent_user_id AS user_id, student_id, relationship
+    `;
+    return parent;
+  });
 }
 
 // Takes a parent without children off the school. Their account stays. Returns
@@ -245,24 +264,28 @@ export async function saveClaimCode(studentId: number, codeHash: string) {
   });
 }
 
-// Uses up the code and links the parent to the student. Returns undefined if the
-// code is wrong, used or expired. In one transaction, so if the parent is
-// already linked, the error also leaves the code unused.
+// Uses up the code and links the parent to the student. Returns { student } or { error }.
+// If the child already has a parent, the code stays unused.
 export async function claimStudent(parentId: number, codeHash: string, relationship: string) {
   return await sql.begin(async (tx) => {
     const [code] = await tx`
-      UPDATE student_claim_codes SET used_by = ${parentId}
+      SELECT id, student_id FROM student_claim_codes
       WHERE code_hash = ${codeHash} AND used_by IS NULL AND expires_at > now()
-      RETURNING student_id
+      FOR UPDATE
     `;
-    if (!code) return undefined;
+    if (!code) return { error: "This code is wrong, already used or expired" };
 
+    const linkedId = await getLinkedParent(tx, code.student_id);
+    if (linkedId === parentId) return { error: "You are already linked to this child" };
+    if (linkedId) return { error: "This child is already linked to another parent. Please ask the school" };
+
+    await tx`UPDATE student_claim_codes SET used_by = ${parentId} WHERE id = ${code.id}`;
     await tx`
       INSERT INTO guardian_links (parent_user_id, student_id, relationship)
       VALUES (${parentId}, ${code.student_id}, ${relationship})
     `;
     const [student] = await tx`SELECT id, full_name FROM students WHERE id = ${code.student_id}`;
-    return student;
+    return { student };
   });
 }
 

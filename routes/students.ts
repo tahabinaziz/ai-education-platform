@@ -9,6 +9,7 @@ import {
   deleteStudent,
   getParents,
   getStudentById,
+  hasParent,
   getStudents,
   hasOtherSchool,
   isOtherCurriculum,
@@ -164,6 +165,10 @@ router.post("/:id/claim-codes", async (req: CustomRequest, res: Response) => {
       return res.status(404).json({ error: "Student not found" });
     }
 
+    if (await hasParent(student.id)) {
+      return res.status(400).json({ error: "This student already has a parent. Remove the child from that parent first" });
+    }
+
     const code = createClaimCode();
     const { expires_at } = await saveClaimCode(student.id, hashClaimCode(code));
     return res.status(201).json({ code, expires_at });
@@ -181,13 +186,13 @@ router.post("/claim", async (req: CustomRequest, res: Response) => {
   try {
     const { code, relationship } = claimSchema.parse(req.body);
 
-    const student = await claimStudent(req.user!.id, hashClaimCode(code), relationship);
-    if (!student) {
-      return res.status(400).json({ error: "This code is wrong, already used or expired" });
+    const { student, error } = await claimStudent(req.user!.id, hashClaimCode(code), relationship);
+    if (error) {
+      return res.status(400).json({ error });
     }
     return res.status(201).json({ student });
   } catch (error) {
-    return sendError(res, error, { duplicate: "You are already linked to this child" });
+    return sendError(res, error);
   }
 });
 

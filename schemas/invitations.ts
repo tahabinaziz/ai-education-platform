@@ -14,20 +14,14 @@ export const createInvitationSchema = z.discriminatedUnion(
     z.object({ role: z.enum(["school_admin", "teacher"]), email }),
     // A parent can be invited for one child, who must be a student of the school.
     // Without a child, the school assigns the children after the parent joined.
-    z
-      .object({
-        role: z.literal("parent"),
-        email,
-        student_id: id("Student").optional(),
-        relationship: z
-          .enum(["mother", "father", "guardian"], {
-            error: "Relationship must be mother, father or guardian",
-          })
-          .optional(),
-      })
-      .refine((input) => (input.student_id === undefined) === (input.relationship === undefined), {
-        error: "Send both the student and the relationship, or neither",
+    z.object({
+      role: z.literal("parent"),
+      email,
+      student_id: id("Student").optional(),
+      relationship: z.enum(["mother", "father", "guardian"], {
+        error: "Relationship must be mother, father or guardian",
       }),
+    }),
   ],
   { error: "Role must be school_admin, teacher or parent" },
 );

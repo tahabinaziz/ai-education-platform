@@ -141,7 +141,8 @@ export async function getParents(studentId: number) {
 }
 
 // The parents of the students now in the school, and the parents who joined with an
-// invitation but have no child there. A parent with two children is listed twice.
+// invitation but have no child there, with the relationship in their newest invitation.
+// A parent with two children is listed twice.
 export async function getSchoolParents(schoolId: number) {
   return await sql`
     SELECT l.id, u.id AS user_id, u.full_name, u.email, u.status, l.relationship, l.created_on,
@@ -154,7 +155,8 @@ export async function getSchoolParents(schoolId: number) {
       WHERE e.student_id = s.id AND e.school_id = ${schoolId} AND e.ended_on IS NULL
     )
     UNION ALL
-    SELECT NULL, u.id, u.full_name, u.email, u.status, NULL, min(i.accepted_at), NULL, NULL
+    SELECT NULL, u.id, u.full_name, u.email, u.status,
+      (array_agg(i.relationship ORDER BY i.accepted_at DESC))[1], min(i.accepted_at), NULL, NULL
     FROM invitations i JOIN users u ON u.id = i.accepted_by
     WHERE i.school_id = ${schoolId} AND i.role = 'parent' AND NOT EXISTS (
       SELECT 1 FROM guardian_links l JOIN school_enrollments e ON e.student_id = l.student_id

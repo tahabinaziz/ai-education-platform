@@ -57,7 +57,7 @@ CREATE TABLE invitations (
     relationship VARCHAR(20) CHECK (relationship IN ('mother', 'father', 'guardian')),
     accepted_at TIMESTAMPTZ,               -- empty until the invitation is accepted
     accepted_by INTEGER,                   -- the user who accepted it; this is how a parent without children belongs to a school
-    CONSTRAINT invitations_parent_check CHECK ((student_id IS NULL) = (relationship IS NULL) AND (role = 'parent' OR student_id IS NULL)),
+    CONSTRAINT invitations_parent_check CHECK ((role = 'parent' OR relationship IS NULL) AND (student_id IS NULL OR relationship IS NOT NULL)),
     CONSTRAINT invitations_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES users (id) ON DELETE SET NULL,
     CONSTRAINT invitations_school_id_fkey FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE CASCADE
 );

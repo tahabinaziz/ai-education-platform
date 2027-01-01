@@ -50,7 +50,7 @@ export async function createInvitation(
   codeHash: string,
 ) {
   const studentId = input.role === "parent" ? (input.student_id ?? null) : null;
-  const relationship = input.role === "parent" ? (input.relationship ?? null) : null;
+  const relationship = input.role === "parent" ? input.relationship : null;
 
   return await sql.begin(async (tx) => {
     await tx`

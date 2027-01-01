@@ -140,8 +140,7 @@ export async function getParents(studentId: number) {
   `;
 }
 
-// The parents of the students now in the school, and the parents who joined with an
-// invitation but have no child there. A parent with two children is listed twice.
+// The parents of the students now in the school. A parent with two children there is listed twice.
 export async function getSchoolParents(schoolId: number) {
   return await sql`
     SELECT l.id, u.id AS user_id, u.full_name, u.email, u.status, l.relationship, l.created_on,
@@ -153,71 +152,26 @@ export async function getSchoolParents(schoolId: number) {
       SELECT 1 FROM school_enrollments e
       WHERE e.student_id = s.id AND e.school_id = ${schoolId} AND e.ended_on IS NULL
     )
-    UNION ALL
-    SELECT NULL, u.id, u.full_name, u.email, u.status, NULL, min(i.accepted_at), NULL, NULL
-    FROM invitations i JOIN users u ON u.id = i.accepted_by
-    WHERE i.school_id = ${schoolId} AND i.role = 'parent' AND NOT EXISTS (
-      SELECT 1 FROM guardian_links l JOIN school_enrollments e ON e.student_id = l.student_id
-      WHERE l.parent_user_id = u.id AND e.school_id = ${schoolId} AND e.ended_on IS NULL
-    )
-    GROUP BY u.id
-    ORDER BY full_name, student_name, user_id
+    ORDER BY u.full_name, s.full_name, l.id
   `;
 }
 
-// A parent belongs to a school if they have a child there now, or joined it with an invitation.
-// Does this parent belong to this school?
+// Does the parent have a child who is now in this school?
 export async function isSchoolParent(schoolId: string, userId: string) {
   const rows = await sql`
     SELECT 1 FROM guardian_links l JOIN school_enrollments e ON e.student_id = l.student_id
     WHERE l.parent_user_id::text = ${userId} AND e.school_id::text = ${schoolId} AND e.ended_on IS NULL
-    UNION ALL
-    SELECT 1 FROM invitations
-    WHERE accepted_by::text = ${userId} AND school_id::text = ${schoolId} AND role = 'parent'
   `;
   return rows.length > 0;
 }
 
-// Does this parent belong to any school other than this one?
-export async function isParentElsewhere(schoolId: string, userId: string) {
+// Does the parent have a child who is now in any school other than this one?
+export async function hasChildElsewhere(schoolId: string, userId: string) {
   const rows = await sql`
     SELECT 1 FROM guardian_links l JOIN school_enrollments e ON e.student_id = l.student_id
     WHERE l.parent_user_id::text = ${userId} AND e.school_id::text <> ${schoolId} AND e.ended_on IS NULL
-    UNION ALL
-    SELECT 1 FROM invitations
-    WHERE accepted_by::text = ${userId} AND school_id::text <> ${schoolId} AND role = 'parent'
   `;
   return rows.length > 0;
-}
-
-// Did someone with this email already join the school as a parent?
-export async function hasParentEmail(schoolId: number, email: string) {
-  const parents = await getSchoolParents(schoolId);
-  return parents.some((parent) => parent.email.toLowerCase() === email);
-}
-
-export async function assignChild(parentId: string, studentId: number, relationship: string) {
-  const [parent] = await sql`
-    INSERT INTO guardian_links (parent_user_id, student_id, relationship)
-    VALUES (${parentId}, ${studentId}, ${relationship})
-    RETURNING id, parent_user_id AS user_id, student_id, relationship
-  `;
-  return parent;
-}
-
-// Takes a parent without children off the school. Their account stays. Returns
-// undefined if they didn't join the school, or still have a child there.
-export async function leaveSchoolAsParent(schoolId: string, userId: string) {
-  const [left] = await sql`
-    DELETE FROM invitations
-    WHERE school_id::text = ${schoolId} AND accepted_by::text = ${userId} AND role = 'parent'
-      AND NOT EXISTS (
-        SELECT 1 FROM guardian_links l JOIN school_enrollments e ON e.student_id = l.student_id
-        WHERE l.parent_user_id::text = ${userId} AND e.school_id::text = ${schoolId} AND e.ended_on IS NULL
-      )
-    RETURNING id
-  `;
-  return left;
 }
 
 // The code works once, for 7 days. Each student has one row: the first code is

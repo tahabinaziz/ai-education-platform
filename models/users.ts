@@ -32,7 +32,7 @@ export async function getUserById(id: number) {
 }
 
 // Every user, without passwords, and the schools they belong to now: where they
-// work or, for parents, where their children are students or which they joined.
+// work or, for parents, where their children are students.
 export async function getAllUsers() {
   return await sql`
     SELECT u.id, u.email, u.full_name, u.platform_role, u.status,
@@ -45,9 +45,6 @@ export async function getAllUsers() {
         ) OR EXISTS (
           SELECT 1 FROM school_enrollments e JOIN guardian_links l ON l.student_id = e.student_id
           WHERE e.school_id = s.id AND l.parent_user_id = u.id AND e.ended_on IS NULL
-        ) OR EXISTS (
-          SELECT 1 FROM invitations i
-          WHERE i.school_id = s.id AND i.accepted_by = u.id AND i.role = 'parent'
         )
       ), '[]') AS schools
     FROM users u

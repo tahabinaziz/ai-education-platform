@@ -49,8 +49,8 @@ export async function createInvitation(
   input: z.infer<typeof createInvitationSchema>,
   codeHash: string,
 ) {
-  const studentId = input.role === "parent" ? (input.student_id ?? null) : null;
-  const relationship = input.role === "parent" ? (input.relationship ?? null) : null;
+  const studentId = input.role === "parent" ? input.student_id : null;
+  const relationship = input.role === "parent" ? input.relationship : null;
 
   return await sql.begin(async (tx) => {
     await tx`
@@ -139,13 +139,7 @@ async function joinSchool(tx: TransactionSql, user: AuthUser, codeHash: string) 
     throw new InvitationError(`This invitation needs a ${role.replace("_", " ")} account`);
   }
 
-  if (role === "parent" && !student_id) {
-    // Only joins the school: the school assigns the children.
-    const [joined] = await tx`
-      SELECT 1 FROM invitations WHERE school_id = ${school_id} AND role = 'parent' AND accepted_by = ${user.id}
-    `;
-    if (joined) throw new InvitationError("You are already in this school");
-  } else if (role === "parent") {
+  if (role === "parent") {
     const [enrolled] = await tx`
       SELECT 1 FROM school_enrollments
       WHERE school_id = ${school_id} AND student_id = ${student_id} AND ended_on IS NULL
@@ -175,6 +169,6 @@ async function joinSchool(tx: TransactionSql, user: AuthUser, codeHash: string) 
     `;
   }
 
-  await tx`UPDATE invitations SET accepted_at = now(), accepted_by = ${user.id} WHERE id = ${invitation.id}`;
+  await tx`UPDATE invitations SET accepted_at = now() WHERE id = ${invitation.id}`;
   return { school_id, school_name: invitation.school_name, role, student_id };
 }

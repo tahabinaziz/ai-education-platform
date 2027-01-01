@@ -11,7 +11,6 @@ import {
   InvitationError,
 } from "../models/invitations.js";
 import { getSchoolById } from "../models/schools.js";
-import { hasParentEmail } from "../models/students.js";
 import {
   acceptInvitationSchema,
   createInvitationSchema,
@@ -60,13 +59,8 @@ async function invite(
   if (!school) {
     return res.status(404).json({ error: "School not found" });
   }
-  if (input.role === "parent") {
-    if (input.student_id && !(await isInSchool(school.id, input.student_id))) {
-      return res.status(404).json({ error: "Student not found in this school" });
-    }
-    if (!input.student_id && (await hasParentEmail(school.id, input.email))) {
-      return res.status(400).json({ error: "This parent is already in your school. Assign the child to them instead" });
-    }
+  if (input.role === "parent" && !(await isInSchool(school.id, input.student_id))) {
+    return res.status(404).json({ error: "Student not found in this school" });
   }
 
   // TODO: email this code when the app has an email service.

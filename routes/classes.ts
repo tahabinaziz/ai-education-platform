@@ -317,9 +317,13 @@ router.post("/:id/students", async (req: CustomRequest, res: Response) => {
       return res.status(400).json({ error: "Enroll the student in this class's school first" });
     }
 
-    const enrollment = await enrollInClass(found.id, student.id);
-    if (!enrollment) {
-      return res.status(400).json({ error: "This student is already in the class" });
+    const { enrollment, current } = await enrollInClass(found.id, found.academic_year_id, student.id);
+    if (current) {
+      const error =
+        current.id === found.id
+          ? "This student is already in the class"
+          : `${student.full_name} is already in class ${current.name} this academic year. Remove them from that class first`;
+      return res.status(400).json({ error });
     }
     return res.status(201).json({ enrollment });
   } catch (error) {

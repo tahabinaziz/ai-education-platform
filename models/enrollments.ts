@@ -10,7 +10,12 @@ import { placeVisibleTo } from "./access.js";
 export async function getSchoolStudents(schoolId: number) {
   return await sql`
     SELECT s.id, s.full_name, s.birth_year, s.grade_id, g.name AS grade_name, s.school_name,
-      e.student_number, e.started_on::text
+      e.student_number, e.started_on::text,
+      ARRAY(
+        SELECT json_build_object('id', c.id, 'name', c.name, 'academic_year_id', c.academic_year_id)
+        FROM class_enrollments ce JOIN classes c ON c.id = ce.class_id
+        WHERE ce.student_id = s.id AND ce.ended_on IS NULL AND c.school_id = e.school_id
+      ) AS classes
     FROM school_enrollments e
     JOIN students s ON s.id = e.student_id
     JOIN grades g ON g.id = s.grade_id
@@ -102,21 +107,23 @@ export async function isClassTeacher(classId: number, userId: number) {
   return rows.length > 0;
 }
 
-// Returns undefined if the student is already in the class.
-export async function enrollInClass(classId: number, studentId: number) {
+// A student can only be in one class per academic year.
+// Returns { enrollment }, or { current } with the class they are already in.
+export async function enrollInClass(classId: number, academicYearId: number, studentId: number) {
   return await sql.begin(async (tx) => {
     // Lock the student, so two requests at once can't enroll them twice.
     await tx`SELECT 1 FROM students WHERE id = ${studentId} FOR UPDATE`;
+    const [current] = await tx`
+      SELECT c.id, c.name FROM class_enrollments e JOIN classes c ON c.id = e.class_id
+      WHERE e.student_id = ${studentId} AND e.ended_on IS NULL AND c.academic_year_id = ${academicYearId}
+    `;
+    if (current) return { current };
     const [enrollment] = await tx`
       INSERT INTO class_enrollments (class_id, student_id)
-      SELECT ${classId}::int, ${studentId}::int
-      WHERE NOT EXISTS (
-        SELECT 1 FROM class_enrollments
-        WHERE class_id = ${classId} AND student_id = ${studentId} AND ended_on IS NULL
-      )
+      VALUES (${classId}, ${studentId})
       RETURNING id, class_id, student_id, started_on::text
     `;
-    return enrollment;
+    return { enrollment };
   });
 }
 

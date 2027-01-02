@@ -18,7 +18,15 @@ export async function getClasses(
       (
         SELECT count(*)::int FROM class_enrollments e
         WHERE e.class_id = c.id AND e.ended_on IS NULL
-      ) AS student_count
+      ) AS student_count,
+      ARRAY(
+        SELECT json_build_object('name', sub.name, 'teacher_id', cs.teacher_id)
+        FROM class_subjects cs
+        JOIN syllabuses sy ON sy.id = cs.syllabus_id
+        JOIN subjects sub ON sub.id = sy.subject_id
+        WHERE cs.class_id = c.id
+        ORDER BY sub.name
+      ) AS subjects
     FROM classes c
     JOIN schools s ON s.id = c.school_id
     JOIN academic_years y ON y.id = c.academic_year_id

@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { updateUserSchema } from "../schemas/users.js";
-import { generatePasswordHash, hashPassword } from "../utility/crypt.js";
+import { generatePasswordHash, hashPassword, verifyPassword } from "../utility/crypt.js";
 import sql from "../db.js";
 
 export async function registerUser(name: string, email: string, password: string, platform_role: string) {
@@ -75,6 +75,14 @@ export async function updateUser(id: string, input: z.infer<typeof updateUserSch
     RETURNING id, email, full_name, platform_role, status
   `;
   return user;
+}
+
+// Returns false, and changes nothing, if the current password is wrong.
+export async function changePassword(id: number, currentPassword: string, newPassword: string) {
+  const user = await getUserById(id);
+  if (!user || !(await verifyPassword(currentPassword, user.password))) return false;
+  await sql`UPDATE users SET password = ${await hashPassword(newPassword)} WHERE id = ${id}`;
+  return true;
 }
 
 // Also deletes the user's school memberships and links to children. The children stay.

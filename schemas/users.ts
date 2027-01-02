@@ -11,3 +11,9 @@ export const updateUserSchema = z.object({
   }),
   password: newPassword.optional(),
 });
+
+// Users change their own password, so they must prove they know the current one.
+export const changePasswordSchema = z.object({
+  current_password: z.string("Current password is required").min(1, "Current password is required"),
+  new_password: newPassword,
+});

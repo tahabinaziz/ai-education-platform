@@ -1,7 +1,7 @@
 import express, { type Response } from "express";
 import { getMySchools } from "../models/members.js";
-import { deleteUser, getAllUsers, getUserStatus, updateUser } from "../models/users.js";
-import { updateUserSchema } from "../schemas/users.js";
+import { changePassword, deleteUser, getAllUsers, getUserStatus, updateUser } from "../models/users.js";
+import { changePasswordSchema, updateUserSchema } from "../schemas/users.js";
 import type { CustomRequest } from "../types/interface.js";
 import { sendError } from "../utility/sendError.js";
 
@@ -15,6 +15,23 @@ router.get("/me", async (req: CustomRequest, res: Response) => {
   try {
     const schools = await getMySchools(req.user!.id);
     return res.json({ user: req.user, schools });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+// The logged-in user, with any role, changes their own password.
+router.put("/me/password", async (req: CustomRequest, res: Response) => {
+  try {
+    const { current_password, new_password } = changePasswordSchema.parse(req.body);
+    if (current_password === new_password) {
+      return res.status(400).json({ error: "The new password must be different from the current one" });
+    }
+    const changed = await changePassword(req.user!.id, current_password, new_password);
+    if (!changed) {
+      return res.status(400).json({ error: "Your current password is wrong" });
+    }
+    return res.json({ message: "Password changed" });
   } catch (error) {
     return sendError(res, error);
   }

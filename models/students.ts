@@ -28,7 +28,8 @@ function visibleTo(user: AuthUser) {
   return sql`false`;
 }
 
-// Each student comes with the schools they are in now.
+// Each student comes with the schools they are in now, and their classes of this and
+// coming academic years, with what they study there and who teaches it.
 export async function getStudents(user: AuthUser) {
   return await sql`
     SELECT s.id, s.full_name, s.birth_year, s.grade_id, g.name AS grade_name, s.school_name,
@@ -36,7 +37,27 @@ export async function getStudents(user: AuthUser) {
         SELECT json_agg(json_build_object('id', sc.id, 'name', sc.name) ORDER BY sc.name)
         FROM school_enrollments place JOIN schools sc ON sc.id = place.school_id
         WHERE place.student_id = s.id AND place.ended_on IS NULL AND ${placeVisibleTo(user)}
-      ), '[]') AS schools
+      ), '[]') AS schools,
+      ARRAY(
+        SELECT json_build_object(
+          'id', place.id, 'name', place.name, 'academic_year_name', y.name,
+          'subjects', ARRAY(
+            SELECT json_build_object('name', sub.name, 'teacher_name', u.full_name)
+            FROM class_subjects cs
+            JOIN syllabuses sy ON sy.id = cs.syllabus_id
+            JOIN subjects sub ON sub.id = sy.subject_id
+            LEFT JOIN users u ON u.id = cs.teacher_id
+            WHERE cs.class_id = place.id
+            ORDER BY sub.name
+          )
+        )
+        FROM class_enrollments e
+        JOIN classes place ON place.id = e.class_id
+        JOIN academic_years y ON y.id = place.academic_year_id
+        WHERE e.student_id = s.id AND e.ended_on IS NULL AND y.ends_on >= CURRENT_DATE
+          AND ${placeVisibleTo(user)}
+        ORDER BY y.starts_on, place.name
+      ) AS classes
     FROM students s JOIN grades g ON g.id = s.grade_id
     WHERE ${visibleTo(user)}
     ORDER BY s.full_name, s.id
